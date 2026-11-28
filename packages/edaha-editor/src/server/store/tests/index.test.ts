@@ -5,6 +5,7 @@ import {
   readFile,
   rename,
   readdir,
+  symlink,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -587,7 +588,7 @@ describe("ArticleStore", () => {
         readFile(join(dir, "articles/article/first/article.md"), "utf8");
       const about = () =>
         readFile(join(dir, "articles/page/about-us/article.md"), "utf8");
-      // An article's file goes to the top of the shared files folder
+      // An article's file goes into the chosen shared folder
       expect(
         await store.moveFile(
           { type: "article", slug: "first", name: "thumb.png" },
@@ -595,12 +596,12 @@ describe("ArticleStore", () => {
         ),
       ).toEqual({
         type: SHARED_FILES_TYPE,
-        slug: "",
+        slug: "2026/11",
         name: "thumb.png",
         articles: [{ type: "article", slug: "first" }],
       });
-      expect(await first()).toContain("thumbnail: /files/thumb.png");
-      expect(await first()).toContain("![an image](/files/thumb.png)");
+      expect(await first()).toContain("thumbnail: /files/2026/11/thumb.png");
+      expect(await first()).toContain("![an image](/files/2026/11/thumb.png)");
       expect(await readdir(join(dir, "articles/article/first"))).not.toContain(
         "thumb.png",
       );
@@ -663,6 +664,46 @@ describe("ArticleStore", () => {
       expect(await readFile(join(dir, "files/thumb.png"), "utf8")).not.toBe(
         "shared",
       );
+    });
+
+    it("creates shared subfolders and rejects invalid or symlinked destinations", async () => {
+      const { dir, store } = await sharedSite();
+      const source = { type: "article", slug: "first", name: "thumb.png" };
+      for (const slug of ["../outside", "2026//11", "a\\b", ".hidden"]) {
+        await expect(
+          store.moveFile(source, { type: SHARED_FILES_TYPE, slug }),
+        ).rejects.toMatchObject({ status: 400 });
+      }
+      await symlink(join(dir, "articles"), join(dir, "files/link"), "dir");
+      await expect(
+        store.moveFile(source, { type: SHARED_FILES_TYPE, slug: "link/new" }),
+      ).rejects.toMatchObject({ status: 400 });
+      const moved = await store.moveFile(source, {
+        type: SHARED_FILES_TYPE,
+        slug: "new/folder",
+      });
+      expect(moved.slug).toBe("new/folder");
+      expect(await readdir(join(dir, "files/new/folder"))).toContain(
+        "thumb.png",
+      );
+      expect(
+        await readFile(join(dir, "articles/article/first/article.md"), "utf8"),
+      ).toContain("/files/new/folder/thumb.png");
+      await store.moveFile(moved, { type: SHARED_FILES_TYPE, slug: "another" });
+      expect(await readdir(join(dir, "files/another"))).toContain("thumb.png");
+    });
+
+    it("escapes shared folder names in moved file URLs and keeps references working on later moves", async () => {
+      const { dir, store } = await sharedSite();
+      const moved = await store.moveFile(
+        { type: "article", slug: "first", name: "thumb.png" },
+        { type: SHARED_FILES_TYPE, slug: "summer photos/#1" },
+      );
+      const first = () =>
+        readFile(join(dir, "articles/article/first/article.md"), "utf8");
+      expect(await first()).toContain("/files/summer%20photos/%231/thumb.png");
+      await store.moveFile(moved, { type: SHARED_FILES_TYPE, slug: "other" });
+      expect(await first()).toContain("/files/other/thumb.png");
     });
 
     it("should rename shared files, keeping the address references used", async () => {

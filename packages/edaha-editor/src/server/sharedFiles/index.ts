@@ -19,6 +19,7 @@ export { isShared, SHARED_FILES_TYPE, sharedFilePath };
  * isSafeSharedPath("../secret"); // false
  */
 export const isSafeSharedPath = (path: string): boolean =>
+  !/[\\\0]/.test(path) &&
   path.split("/").every((part) => part !== "" && !part.startsWith("."));
 
 /**
