@@ -1653,6 +1653,117 @@ describe("edaha-article custom settings", () => {
     expect(api.save.mock.calls[0]![1].meta).toEqual({ rating: 3 });
   });
 
+  it("validates and saves visible list fields using their original editing indices", async () => {
+    const definitions = {
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          $edahaField: { hideWhen: ["hidden", "=", true] },
+          required: ["name"],
+          properties: {
+            hidden: { type: "boolean", $edahaField: { checkbox: true } },
+            enabled: { type: "boolean", $edahaField: { checkbox: true } },
+            name: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: ["enabled", "=", true],
+              },
+            },
+          },
+        },
+      },
+    } as const;
+    const { element, api } = await setup({
+      ...ARTICLE,
+      meta: {
+        entries: [
+          { hidden: true, enabled: true },
+          { enabled: false },
+          { enabled: true },
+        ],
+      },
+      problems: [],
+    });
+    element.metadata = {
+      definitions,
+      types: {},
+      groups: metadataLayout(definitions as never, {}),
+    } as never;
+    await settle(element);
+    expect(await element.save()).toBe(false);
+    await settle(element);
+    expect(
+      find(element, "#meta-entries-2-name-problems").textContent,
+    ).toContain("is required");
+    expect(element.querySelector("#meta-entries-1-name-problems")).toBeNull();
+    input(find<HTMLInputElement>(element, "#meta-entries-2-name"), "Visible");
+    await settle(element);
+    expect(await element.save()).toBe(true);
+    expect(api.save.mock.calls[0]![1].meta).toEqual({
+      entries: [{ enabled: false }, { enabled: true, name: "Visible" }],
+    });
+  });
+
+  it("updates nested fields when a root condition changes", async () => {
+    const definitions = {
+      showNames: {
+        type: "boolean",
+        $edahaField: { checkbox: true, defaultValue: true },
+      },
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            name: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: ["#root.showNames", "=", true],
+              },
+            },
+          },
+        },
+      },
+    } as const;
+    const { element, api } = await setup({
+      ...ARTICLE,
+      meta: { entries: [{ name: "Kept" }, {}] },
+      problems: [],
+    });
+    element.metadata = {
+      definitions,
+      types: {},
+      groups: metadataLayout(definitions as never, {}),
+    } as never;
+    await settle(element);
+    expect(find<HTMLInputElement>(element, "#meta-entries-0-name").value).toBe(
+      "Kept",
+    );
+    const checkbox = find<HTMLInputElement>(element, "#meta-showNames");
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change"));
+    await settle(element);
+    expect(element.querySelector("#meta-entries-0-name")).toBeNull();
+    checkbox.checked = true;
+    checkbox.dispatchEvent(new Event("change"));
+    await settle(element);
+    expect(find<HTMLInputElement>(element, "#meta-entries-0-name").value).toBe(
+      "Kept",
+    );
+    checkbox.checked = false;
+    checkbox.dispatchEvent(new Event("change"));
+    await settle(element);
+    expect(await element.save()).toBe(true);
+    expect(api.save.mock.calls[0]![1].meta).toEqual({
+      showNames: false,
+      entries: [{}, {}],
+    });
+  });
+
   it("should leave out the Custom group without custom fields or other settings", async () => {
     const { element } = await setup();
     expect(element.querySelector('[data-group="custom"]')).toBeNull();

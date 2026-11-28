@@ -156,6 +156,12 @@ export class EdahaFileBrowser extends LitElement {
   /** Asks to confirm replacing or deleting (replaceable for tests) */
   confirm: (message: string) => boolean = (message) => window.confirm(message);
 
+  /** Ask for a file name or shared folder (replaceable for tests). */
+  prompt: (message: string, value: string) => string | null = (
+    message,
+    value,
+  ) => window.prompt(message, value);
+
   /**
    * Copy text to the clipboard: with the Clipboard API, or where it isn't allowed, by selecting the text in a hidden
    * text box inside the dialog (the page behind it can't be focused). Rejects if neither works.
@@ -467,6 +473,9 @@ export class EdahaFileBrowser extends LitElement {
       if (!article) return;
     }
     const uploaded: UploadResult[] = [];
+    const batch: { choice?: "skip" | "overwrite" } | undefined =
+      files.length > 1 ? {} : undefined;
+    let skipped = 0;
     let failure = "";
     try {
       for (const file of files) {
@@ -478,9 +487,10 @@ export class EdahaFileBrowser extends LitElement {
             this.conflictDialog,
             this.api,
             (options) => this.api.upload(article, file, options),
-            this.conflictOptions("upload", incomingUrl),
+            { ...this.conflictOptions("upload", incomingUrl), batch },
           );
           if (result) uploaded.push(result);
+          else if (batch?.choice === "skip") skipped++;
         } finally {
           if (incomingUrl) URL.revokeObjectURL(incomingUrl);
         }
@@ -492,24 +502,44 @@ export class EdahaFileBrowser extends LitElement {
     // The files shown again first, so what happened is reported after
     if (first) await this.changed(first, { articles: [] });
     if (failure) this.report("", failure);
-    else if (first)
-      this.report(
-        uploaded.length === 1
+    else {
+      const message = first
+        ? uploaded.length === 1
           ? `Uploaded ${first.name} to ${fileFolderName(first)}`
-          : `Uploaded ${uploaded.length} files to ${fileFolderName(first)}`,
-      );
+          : `Uploaded ${uploaded.length} files to ${fileFolderName(first)}`
+        : "";
+      if (message || skipped)
+        this.report(
+          [
+            message,
+            skipped &&
+              `Skipped ${skipped} conflicting ${skipped === 1 ? "file" : "files"}`,
+          ]
+            .filter(Boolean)
+            .join("; "),
+        );
+    }
   }
 
   /**
    * Move a file into an article's folder or the shared files folder (`{ type: "@shared", slug: "" }`), updating
    * references to it. A file with its name there is resolved with the conflict dialog.
    */
-  async move(file: FileSummary, to: ArticleLocation): Promise<void> {
+  async move(
+    file: FileSummary,
+    to: ArticleLocation,
+    name?: string,
+  ): Promise<void> {
     try {
       const moved = await saveResolvingConflicts(
         this.conflictDialog,
         this.api,
-        (options) => this.api.moveFile(file, to, options),
+        (options) =>
+          this.api.moveFile(
+            file,
+            to,
+            name ? { ...options, name: options.name ?? name } : options,
+          ),
         this.conflictOptions("move"),
       );
       if (!moved) return;
@@ -533,6 +563,22 @@ export class EdahaFileBrowser extends LitElement {
   private async moveToArticle(file: FileSummary) {
     const article = await this.pickArticle?.();
     if (article) await this.move(file, article);
+  }
+
+  /** Rename a file in its current folder. */
+  private async renameFile(file: FileSummary) {
+    const name = this.prompt("New file name", file.name)?.trim();
+    if (name && name !== file.name) await this.move(file, file, name);
+  }
+
+  /** Move a file to a shared folder selected by its relative path. */
+  private async moveToShared(file: FileSummary) {
+    const folder = this.prompt(
+      "Shared subfolder (leave empty for the top of shared files)",
+      isShared(file) ? file.slug : "",
+    );
+    if (folder === null) return;
+    await this.move(file, { type: SHARED_FILES_TYPE, slug: folder.trim() });
   }
 
   /** Render a select filter with an "any" choice first */
@@ -640,9 +686,9 @@ export class EdahaFileBrowser extends LitElement {
             <td>
               <a href=${fileUrl} target="_blank">${file.name}</a>
             </td>
-            <td>${kindLabels[file.kind]}</td>
-            <td>${formatFileSize(file.size)}</td>
-            <td>
+            <td data-label="Type">${kindLabels[file.kind]}</td>
+            <td data-label="Size">${formatFileSize(file.size)}</td>
+            <td data-label="Location">
               ${
                 shared
                   ? fileFolderName(file)
@@ -673,20 +719,18 @@ export class EdahaFileBrowser extends LitElement {
                 "content_copy",
                 () => void this.copyUrl(file),
               )}
-              ${
-                shared
-                  ? nothing
-                  : this.renderOperation(
-                      "move-to-files",
-                      `Move ${file.name} to shared files`,
-                      "drive_file_move",
-                      () =>
-                        void this.move(file, {
-                          type: SHARED_FILES_TYPE,
-                          slug: "",
-                        }),
-                    )
-              }
+              ${this.renderOperation(
+                "rename",
+                `Rename ${file.name}…`,
+                "drive_file_rename",
+                () => void this.renameFile(file),
+              )}
+              ${this.renderOperation(
+                "move-to-files",
+                `Move ${file.name} to shared files`,
+                "drive_file_move",
+                () => void this.moveToShared(file),
+              )}
               ${
                 this.pickArticle
                   ? this.renderOperation(

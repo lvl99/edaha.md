@@ -229,6 +229,82 @@ describe("MetadataValidator", () => {
 });
 
 describe("articleMetadata", () => {
+  it("uses root conditions to omit and validate nested metadata", () => {
+    const validator = new MetadataValidator({
+      showNames: { type: "boolean", $edahaField: { checkbox: true } },
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            name: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: ["#root.showNames", "=", true],
+              },
+            },
+          },
+        },
+      },
+    });
+    const keys = ["showNames", "entries"];
+    expect(
+      articleMetadata(
+        { showNames: false, entries: [{ name: "hidden" }, {}] },
+        keys,
+        validator,
+        "News",
+      ),
+    ).toEqual({
+      values: { showNames: false, entries: [{}, {}] },
+      problems: [],
+    });
+    expect(
+      articleMetadata(
+        { showNames: true, entries: [{ name: "shown" }, {}] },
+        keys,
+        validator,
+        "News",
+      ).problems,
+    ).toEqual([
+      { path: "entries/1/name", message: "is required", level: "error" },
+    ]);
+  });
+
+  it("does not report required properties hidden in list items, but reports visible ones", () => {
+    const validator = new MetadataValidator({
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          required: ["name"],
+          properties: {
+            enabled: { type: "boolean", $edahaField: { checkbox: true } },
+            name: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: ["enabled", "=", true],
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(
+      articleMetadata(
+        { entries: [{ enabled: false }, { enabled: true }] },
+        ["entries"],
+        validator,
+        "News",
+      ).problems,
+    ).toEqual([
+      { path: "entries/1/name", message: "is required", level: "error" },
+    ]);
+  });
+
   it("should validate the type's fields and warn about others", () => {
     const validator = new MetadataValidator(DEFINITIONS);
     expect(

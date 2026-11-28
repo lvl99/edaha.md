@@ -1,5 +1,8 @@
 import { html, LitElement, nothing } from "lit";
 import { live } from "lit/directives/live.js";
+import { unsafeHTML } from "lit/directives/unsafe-html.js";
+import DOMPurify from "dompurify";
+import MarkdownIt from "markdown-it";
 import type {
   FieldKind,
   MetadataProblem,
@@ -35,6 +38,66 @@ const hidden = (text: string) =>
 /** A path as an id, e.g. "credit/name" as "meta-credit-name" */
 const pathId = (path: string) => `meta-${path.replace(/[^\w-]/g, "-")}`;
 
+const markdown = new MarkdownIt({ html: true });
+const inlineTags = [
+  "b",
+  "br",
+  "code",
+  "del",
+  "em",
+  "i",
+  "kbd",
+  "mark",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+];
+const blockTags = [
+  "a",
+  "blockquote",
+  "div",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "hr",
+  "li",
+  "ol",
+  "p",
+  "pre",
+  "table",
+  "tbody",
+  "td",
+  "th",
+  "thead",
+  "tr",
+  "ul",
+];
+
+/** Render sanitized Markdown and HTML, with only inline, non-interactive content in labels. */
+const fieldMarkup = (text: string, block = false) =>
+  DOMPurify.sanitize(
+    (block ? markdown.render(text) : markdown.renderInline(text)).trimEnd(),
+    {
+      ALLOWED_TAGS: block ? [...inlineTags, ...blockTags] : inlineTags,
+      ALLOWED_ATTR: block ? ["href", "title"] : [],
+      ALLOW_DATA_ATTR: false,
+      ALLOW_ARIA_ATTR: false,
+    },
+  );
+
+/** Read the rendered label as text for messages and button names. */
+const fieldText = (text: string) => {
+  const template = document.createElement("template");
+  template.innerHTML = fieldMarkup(text);
+  return template.content.textContent ?? "";
+};
+
 /**
  * One custom metadata value's field, built from its schema: an input, textarea, select, checkboxes, radio buttons or
  * a file chooser, a group of fields for a map, or a list of fields with Add and Delete buttons. Its label and
@@ -52,6 +115,7 @@ export class EdahaMetadataField extends LitElement {
     label: {},
     schema: { attribute: false },
     value: { attribute: false },
+    rawValue: { attribute: false },
     problems: { attribute: false },
     hiddenFields: { attribute: false },
     required: { type: Boolean },
@@ -65,6 +129,8 @@ export class EdahaMetadataField extends LitElement {
   declare label?: string | undefined;
   declare schema: MetadataSchema;
   declare value: unknown;
+  /** The original value, before hidden fields are removed, for list operations. */
+  declare rawValue?: unknown;
   /** Problems with the article's metadata (those for this value, and inside it, show) */
   declare problems: MetadataProblem[];
   /** The paths (in dot notation, e.g. "credit.name") of fields hidden by their conditions, which aren't shown */
@@ -112,16 +178,20 @@ export class EdahaMetadataField extends LitElement {
   private renderNotes(id: string) {
     const description = fieldDescription(this.schema);
     const info = this.schema.$edahaField?.info;
+    const descriptionMarkup = description
+      ? unsafeHTML(fieldMarkup(description, true))
+      : nothing;
+    const infoMarkup = info ? unsafeHTML(fieldMarkup(info, true)) : nothing;
     const problems = problemsAt(this.problems, this.path);
     return html`${
       description
-        ? html`<p class="metadata-description" id="${id}-description">
-            ${description}
-          </p>`
+        ? html`<div class="metadata-description" id="${id}-description">
+            ${descriptionMarkup}
+          </div>`
         : nothing
     }${
       info
-        ? html`<p class="metadata-info" id="${id}-info">${info}</p>`
+        ? html`<div class="metadata-info" id="${id}-info">${infoMarkup}</div>`
         : nothing
     }${
       problems.length
@@ -129,7 +199,7 @@ export class EdahaMetadataField extends LitElement {
             ${problems.map(
               (problem) =>
                 html`<li class=${problem.level}>
-                  ${this.fieldTitle} ${problem.message}
+                  ${fieldText(this.fieldTitle)} ${problem.message}
                 </li>`,
             )}
           </ul>`
@@ -153,13 +223,14 @@ export class EdahaMetadataField extends LitElement {
     path: string,
     schema: MetadataSchema,
     value: unknown,
-    options: { label?: string; required?: boolean } = {},
+    options: { label?: string; required?: boolean; rawValue?: unknown } = {},
   ) {
     return html`<edaha-metadata-field
       path=${path}
       .label=${options.label}
       .schema=${schema}
       .value=${value}
+      .rawValue=${options.rawValue}
       .problems=${this.problems}
       .hiddenFields=${this.hiddenFields}
       ?required=${options.required ?? false}
@@ -171,11 +242,12 @@ export class EdahaMetadataField extends LitElement {
   /** Render a map of fields as a group */
   private renderObject(id: string) {
     const value = (this.value ?? {}) as Record<string, unknown>;
+    const raw = (this.rawValue ?? this.value ?? {}) as Record<string, unknown>;
     return html`<fieldset
       class="metadata-group"
       aria-describedby=${this.describedBy(id) || nothing}
     >
-      <legend>${this.fieldTitle}</legend>
+      <legend>${unsafeHTML(fieldMarkup(this.fieldTitle))}</legend>
       ${this.renderNotes(id)}
       ${Object.entries(
         // Maps always have properties (see parseMetadata)
@@ -188,6 +260,7 @@ export class EdahaMetadataField extends LitElement {
         .map(([name, schema]) =>
           this.renderChild(`${this.path}/${name}`, schema, value[name], {
             required: this.schema.required?.includes(name) ?? false,
+            rawValue: raw[name],
           }),
         )}
     </fieldset>`;
@@ -196,43 +269,49 @@ export class EdahaMetadataField extends LitElement {
   /** Render a list of fields, with Delete buttons and an Add button */
   private renderList(id: string) {
     const items = Array.isArray(this.value) ? (this.value as unknown[]) : [];
+    const rawItems = Array.isArray(this.rawValue) ? this.rawValue : items;
     const max = this.schema.maxItems as number | undefined;
-    const full = max !== undefined && items.length >= max;
+    const visibleCount = items.filter(
+      (_, index) =>
+        !this.hiddenFields.has(`${this.path}/${index}`.replaceAll("/", ".")),
+    ).length;
+    const full = max !== undefined && visibleCount >= max;
     return html`<fieldset
       class="metadata-group metadata-list"
       aria-describedby=${this.describedBy(id) || nothing}
     >
-      <legend>${this.fieldTitle}</legend>
+      <legend>${unsafeHTML(fieldMarkup(this.fieldTitle))}</legend>
       ${this.renderNotes(id)}
-      ${items.map(
-        (item, i) =>
-          html`<div class="metadata-item">
-            ${this.renderChild(
-              `${this.path}/${i}`,
-              this.schema.items as MetadataSchema,
-              item,
-              { label: `${this.fieldTitle} ${i + 1}` },
-            )}
-            <button
-              type="button"
-              class="btn btn-delete"
-              @click=${() =>
-                this.change(
-                  this.path,
-                  items.filter((_, index) => index !== i),
-                )}
-            >
-              Delete${hidden(` ${this.fieldTitle} ${i + 1}`)}
-            </button>
-          </div>`,
+      ${items.map((item, i) =>
+        this.hiddenFields.has(`${this.path}/${i}`.replaceAll("/", "."))
+          ? nothing
+          : html`<div class="metadata-item">
+              ${this.renderChild(
+                `${this.path}/${i}`,
+                this.schema.items as MetadataSchema,
+                item,
+                { label: `${this.fieldTitle} ${i + 1}`, rawValue: rawItems[i] },
+              )}
+              <button
+                type="button"
+                class="btn btn-delete"
+                @click=${() =>
+                  this.change(
+                    this.path,
+                    rawItems.filter((_, index) => index !== i),
+                  )}
+              >
+                Delete${hidden(` ${fieldText(this.fieldTitle)} ${i + 1}`)}
+              </button>
+            </div>`,
       )}
       <button
         type="button"
         class="btn btn-add"
         ?disabled=${full}
-        @click=${() => this.change(this.path, [...items, undefined])}
+        @click=${() => this.change(this.path, [...rawItems, undefined])}
       >
-        Add${hidden(` to ${this.fieldTitle}`)}
+        Add${hidden(` to ${fieldText(this.fieldTitle)}`)}
       </button>
     </fieldset>`;
   }
@@ -285,7 +364,7 @@ export class EdahaMetadataField extends LitElement {
       class="metadata-radio"
       aria-describedby=${this.describedBy(id) || nothing}
     >
-      <legend>${this.fieldTitle}</legend>
+      <legend>${unsafeHTML(fieldMarkup(this.fieldTitle))}</legend>
       ${this.renderNotes(id)}
       ${fieldChoices(this.schema).map(
         (choice, i) =>
@@ -333,7 +412,7 @@ export class EdahaMetadataField extends LitElement {
               class="btn btn-clear"
               @click=${() => this.change(this.path, undefined)}
             >
-              Clear${hidden(` ${this.fieldTitle}`)}
+              Clear${hidden(` ${fieldText(this.fieldTitle)}`)}
             </button>
           </p>`
         : nothing
@@ -347,7 +426,7 @@ export class EdahaMetadataField extends LitElement {
             @click=${() => void this.chooseExisting()}
           >
             ${icon("folder_open")} Choose or upload
-            file${hidden(` for ${this.fieldTitle}`)}
+            file${hidden(` for ${fieldText(this.fieldTitle)}`)}
           </button>`
         : nothing
     }`;
@@ -452,7 +531,7 @@ export class EdahaMetadataField extends LitElement {
       return html`<div @focusout=${onFocusOut}>${this.renderRadio(id)}</div>`;
     // A file field's button is named by its own text, which a label would replace
     const label = html`<label for=${kind === "file" ? nothing : id}
-      >${this.fieldTitle}${
+      >${unsafeHTML(fieldMarkup(this.fieldTitle))}${
         this.required
           ? html`<span class="required" aria-hidden="true"> *</span>`
           : nothing

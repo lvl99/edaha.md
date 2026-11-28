@@ -38,6 +38,8 @@ export interface ConflictOptions {
   incomingUrl?: string | undefined;
   /** The address the editor shows a file's `url` from (default: the URL as it is) */
   address?: ((url: string) => string) | undefined;
+  /** Shared only by one batch of uploads. */
+  batch?: { choice?: "skip" | "overwrite" } | undefined;
 }
 
 /** Resolving a conflict with `saveResolvingConflicts`: the dialog's options, and what to do after renaming the existing file */
@@ -65,6 +67,9 @@ export const saveResolvingConflicts = async <T>(
     return await save({});
   } catch (error) {
     if (!(error instanceof ApiError) || !error.conflict) throw error;
+    if (options.batch?.choice === "skip") return undefined;
+    if (options.batch?.choice === "overwrite")
+      return await save({ overwrite: true });
     let conflict = error.conflict;
     let name: string | undefined;
     let result: T | undefined;
@@ -129,6 +134,7 @@ export class EdahaFileConflict extends LitElement {
     action: { state: true },
     names: { state: true },
     confirming: { state: true },
+    confirmingAll: { state: true },
     busy: { state: true },
     error: { state: true },
   };
@@ -140,6 +146,7 @@ export class EdahaFileConflict extends LitElement {
   declare names: Record<Side, string>;
   /** Whether overwriting is being confirmed */
   declare confirming: boolean;
+  declare confirmingAll: boolean;
   /** Whether a choice is being tried */
   declare busy: boolean;
   declare error: string;
@@ -149,6 +156,7 @@ export class EdahaFileConflict extends LitElement {
 
   /** Where the incoming file is shown when it has no URL */
   private incomingUrl?: string | undefined;
+  private batch?: ConflictOptions["batch"];
 
   /** The address a file's URL is shown from */
   private address = asItIs;
@@ -161,6 +169,7 @@ export class EdahaFileConflict extends LitElement {
     this.action = "move";
     this.names = { incoming: "", existing: "" };
     this.confirming = false;
+    this.confirmingAll = false;
     this.busy = false;
     this.error = "";
   }
@@ -188,12 +197,13 @@ export class EdahaFileConflict extends LitElement {
   async resolve(
     conflict: FileConflict,
     attempt: ConflictAttempt,
-    { action, incomingUrl, address }: ConflictOptions,
+    { action, incomingUrl, address, batch }: ConflictOptions,
   ): Promise<boolean> {
     this.finish(false);
     this.attempt = attempt;
     this.action = action;
     this.incomingUrl = incomingUrl;
+    this.batch = batch;
     this.address = address ?? asItIs;
     this.show(conflict);
     const resolved = new Promise<boolean>(
@@ -215,6 +225,7 @@ export class EdahaFileConflict extends LitElement {
       existing: conflict.existing.name,
     };
     this.confirming = false;
+    this.confirmingAll = false;
     this.error = "";
   }
 
@@ -242,6 +253,8 @@ export class EdahaFileConflict extends LitElement {
       const next = await attempt(choice);
       if (next) this.show(next);
       else {
+        if ("overwrite" in choice && this.confirmingAll && this.batch)
+          this.batch.choice = "overwrite";
         this.finish(true);
         this.close();
       }
@@ -252,8 +265,9 @@ export class EdahaFileConflict extends LitElement {
   }
 
   /** Ask to confirm overwriting, with focus on its answers */
-  private async confirmOverwrite() {
+  private async confirmOverwrite(all = false) {
     this.confirming = true;
+    this.confirmingAll = all;
     await this.updateComplete;
     this.querySelector<HTMLButtonElement>("#file-conflict-keep")?.focus();
   }
@@ -263,6 +277,13 @@ export class EdahaFileConflict extends LitElement {
     this.confirming = false;
     await this.updateComplete;
     this.querySelector<HTMLButtonElement>("#file-conflict-overwrite")?.focus();
+  }
+
+  /** Skip this conflict and all later conflicts in the same upload. */
+  private skipAll() {
+    if (!this.batch || this.busy) return;
+    this.batch.choice = "skip";
+    this.close();
   }
 
   /** Render a file's preview: its image, or its kind's icon */
@@ -346,8 +367,13 @@ export class EdahaFileConflict extends LitElement {
       aria-labelledby="file-conflict-question"
     >
       <p id="file-conflict-question">
-        Are you sure you want to overwrite the file with ${incoming.name}
-        (${fileTypeLabel(incoming.name, incoming.kind)};
+        Are you sure you want to overwrite
+        ${
+          this.confirmingAll
+            ? "all conflicting files in this upload, starting with"
+            : "the file with"
+        }
+        ${incoming.name} (${fileTypeLabel(incoming.name, incoming.kind)};
         ${formatFileSize(incoming.size)})?
       </p>
       <div class="dialog-actions file-conflict-actions">
@@ -357,7 +383,7 @@ export class EdahaFileConflict extends LitElement {
           ?disabled=${this.busy}
           @click=${() => void this.choose({ overwrite: true })}
         >
-          Yes, overwrite
+          ${this.confirmingAll ? "Yes, overwrite all" : "Yes, overwrite"}
         </button>
         <button
           type="button"
@@ -407,6 +433,26 @@ export class EdahaFileConflict extends LitElement {
         <p class="file-conflict-error" role="alert">${this.error}</p>
       </div>
       <div class="dialog-actions file-conflict-footer">
+        ${
+          this.batch
+            ? html`<button
+                  type="button"
+                  class="btn btn-skip-all"
+                  ?disabled=${this.busy}
+                  @click=${() => this.skipAll()}
+                >
+                  Skip all conflicts
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-overwrite-all"
+                  ?disabled=${this.busy}
+                  @click=${() => void this.confirmOverwrite(true)}
+                >
+                  Overwrite all conflicts…
+                </button>`
+            : nothing
+        }
         <button
           type="button"
           class="btn btn-cancel"

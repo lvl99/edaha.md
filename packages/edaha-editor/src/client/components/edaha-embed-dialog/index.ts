@@ -121,8 +121,10 @@ export class EdahaEmbedDialog extends LitElement {
   }
 
   /** The options' values with their defaults and without hidden ones, and which are hidden (see resolveFields) */
-  private resolvedOptions() {
-    return resolveFields(this.embed?.options ?? {}, this.options);
+  private resolvedOptions(preserveListIndices = false) {
+    return resolveFields(this.embed?.options ?? {}, this.options, {
+      preserveListIndices,
+    });
   }
 
   /** Close the dialog without saving */
@@ -185,7 +187,7 @@ export class EdahaEmbedDialog extends LitElement {
   private renderOptionFields() {
     const options = this.embed?.options ?? {};
     if (!Object.keys(options).length) return nothing;
-    const { values, hidden } = this.resolvedOptions();
+    const { values, hidden } = this.resolvedOptions(true);
     const schema: MetadataSchema = {
       title: "Options",
       type: "object",
@@ -196,6 +198,7 @@ export class EdahaEmbedDialog extends LitElement {
       path=${OPTIONS_PATH}
       .schema=${schema}
       .value=${values}
+      .rawValue=${this.options}
       .hiddenFields=${new Set([...hidden].map((path) => `${OPTIONS_PATH}.${path}`))}
       @metadata-change=${this.onOptionChange}
       @metadata-blur=${(event: Event) => event.stopPropagation()}

@@ -1,6 +1,10 @@
 import { Ajv, type ErrorObject, type ValidateFunction } from "ajv";
 import { fullFormats } from "ajv-formats/dist/formats.js";
-import { checkFieldExtensions, resolveFields } from "../fields/index.ts";
+import {
+  checkFieldExtensions,
+  resolveFields,
+  resolvedFieldPath,
+} from "../fields/index.ts";
 import { isRelativeUrl } from "../format/index.ts";
 
 /** The kinds of field the editor can show for a metadata value (the key under `$edahaField` that configures it) */
@@ -414,8 +418,23 @@ export const articleMetadata = (
     }),
   );
   const { values } = resolveFields(schemas, given);
+  const displayed = resolveFields(schemas, given, {
+    preserveListIndices: true,
+  });
   const errors = Object.entries(values).flatMap(([key, value]) =>
-    validator.validate(key, value),
+    validator
+      .validate(key, value)
+      .filter(
+        (error) =>
+          error.message !== "is required" ||
+          !displayed.hidden.has(
+            resolvedFieldPath(
+              error.path,
+              displayed.values,
+              displayed.hidden,
+            ).replaceAll("/", "."),
+          ),
+      ),
   );
   return { values, problems: [...errors, ...problems] };
 };

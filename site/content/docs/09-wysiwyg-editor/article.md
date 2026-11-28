@@ -101,12 +101,14 @@ Choose **Files** (beside **All articles**) to see every file in your articles' f
 Each file has these buttons:
 
 - **Copy URL** copies the file's address on your website, e.g. `/news/welcome/photo.jpg` or `/files/2026/11/photo.jpg`, to paste into an article.
-- **Move to shared files** (for a file in an article's folder) moves it to the top of the shared files folder.
+- **Rename…** renames a file in its current folder.
+- **Move to shared files** moves a file into a shared subfolder you enter, creating it if needed; leave it empty for the top of the shared files folder.
 - **Move to an article…** moves the file into the folder of an article you choose in the article browser.
 - **Replace…** swaps the file for another you choose. If the new file has another name, every article that shows or links to the old file is changed to use the new one.
 - **Delete…** deletes the file after asking you. Articles that show it no longer do, links to it keep their text, and it is removed from thumbnails and attachments.
 
 Moving a file changes every article that uses it: the article it moves into refers to it by its name, and the others by its new address on your website (keeping the website's full address, or the shared files' `files.url`, where they used one).
+Renaming a file updates its references the same way. On narrow screens the file browser shows a card for each file.
 
 When you choose a file for an article (e.g. with a file field's **Choose or upload file**), the file browser opens as **Choose a file**, with a **Choose** button beside each file; fields that only take images show images first. **Upload file** uploads a new file there, to then choose it. A file in the article's own folder is referred to by its name, and any other file by its address on your website.
 
@@ -132,6 +134,8 @@ If a file you upload or move has the same name as a file already where it's goin
 - **Cancel** to leave both files as they are.
 
 If the new name is taken too, the dialog shows that conflict next.
+
+When uploading multiple files, **Skip all conflicts** skips the current and later conflicting files in that upload. **Overwrite all conflicts…** asks for confirmation before overwriting the current and later conflicts; other files are still uploaded. Rename choices apply to one conflict at a time.
 
 ## Saving, resetting and deleting
 

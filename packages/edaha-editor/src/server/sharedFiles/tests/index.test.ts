@@ -20,7 +20,15 @@ describe("shared files", () => {
   it("should only accept paths of folders and a name, without hidden or parent parts", () => {
     expect(isSafeSharedPath("2026/11/photo.png")).toBe(true);
     expect(isSafeSharedPath("logo.png")).toBe(true);
-    for (const path of ["", "../x.png", "a//b.png", ".hidden", "a/./b.png"])
+    for (const path of [
+      "",
+      "../x.png",
+      "a//b.png",
+      ".hidden",
+      "a/./b.png",
+      "a\\b",
+      "a\0b",
+    ])
       expect(isSafeSharedPath(path), path).toBe(false);
   });
 

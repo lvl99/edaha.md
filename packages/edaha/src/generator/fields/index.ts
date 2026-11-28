@@ -12,8 +12,8 @@ export type ConditionOperator = "=" | "!=" | ">" | ">=" | "<" | "<=";
 export type ConditionListOperator = "in" | "not-in";
 
 /**
- * One condition: a value's path (dot notation from the top of the values, e.g. "credit.name" or "images.0"), an
- * operator, and what it is compared with.
+ * One condition: a value's path in the field's containing object (or `#root` for the root), an operator, and what it
+ * is compared with.
  *
  * @example
  * ["layout", "=", "large"]
@@ -165,6 +165,7 @@ const compare = (
 
 /**
  * Whether values match conditions: one condition, `and` (all match) or `or` (any match) groups, or a list (all match).
+ * The `#root` path and `#root.` prefix use rootValues; by default the values are also the root.
  *
  * @example
  * matchesConditions({ layout: "slim" }, { or: [["layout", "=", "slim"], ["layout", "=", "large"]] }); // true
@@ -173,12 +174,20 @@ const compare = (
 export const matchesConditions = (
   values: unknown,
   conditions: FieldConditions,
+  rootValues: unknown = values,
 ): boolean => {
   if (isConditionList(conditions))
-    return conditions.every((item) => matchesConditions(values, item));
+    return conditions.every((item) =>
+      matchesConditions(values, item, rootValues),
+    );
   if (isCondition(conditions)) {
     const [path, operator, compared] = conditions;
-    const value = valueAt(values, path);
+    const value =
+      path === "#root"
+        ? rootValues
+        : path.startsWith("#root.")
+          ? valueAt(rootValues, path.slice("#root.".length))
+          : valueAt(values, path);
     if (operator !== "in" && operator !== "not-in")
       return compare(value, operator, compared as ConditionValue);
     const included = (compared as readonly ConditionValue[]).some((item) =>
@@ -186,11 +195,12 @@ export const matchesConditions = (
     );
     return operator === "in" ? included : !included;
   }
-  if ("and" in conditions) return matchesConditions(values, conditions.and);
+  if ("and" in conditions)
+    return matchesConditions(values, conditions.and, rootValues);
   const any = conditions.or;
   return isConditionList(any)
-    ? any.some((item) => matchesConditions(values, item))
-    : matchesConditions(values, any);
+    ? any.some((item) => matchesConditions(values, item, rootValues))
+    : matchesConditions(values, any, rootValues);
 };
 
 /**
@@ -202,9 +212,10 @@ export const matchesConditions = (
 export const fieldShown = (
   field: EdahaFieldExtensions | undefined,
   values: unknown,
+  rootValues: unknown = values,
 ): boolean =>
-  (!field?.showWhen || matchesConditions(values, field.showWhen)) &&
-  !(field?.hideWhen && matchesConditions(values, field.hideWhen));
+  (!field?.showWhen || matchesConditions(values, field.showWhen, rootValues)) &&
+  !(field?.hideWhen && matchesConditions(values, field.hideWhen, rootValues));
 
 /** A field in a map of fields, and its path in the values */
 interface FieldAt {
@@ -212,39 +223,120 @@ interface FieldAt {
   schema: MetadataSchema;
 }
 
-/** Every field in a map of fields, a group (map) before the fields in it; lists' items aren't included */
+/** Every field in a map, including the fields of each existing list item, with parents first. */
 const fieldsIn = (
   schemas: Record<string, MetadataSchema>,
+  values: unknown,
   parent: string[] = [],
 ): FieldAt[] =>
   Object.entries(schemas).flatMap(([name, schema]) => {
     const field = { path: [...parent, name], schema };
-    return schema.type === "object" && schema.properties
-      ? [field, ...fieldsIn(schema.properties, field.path)]
-      : [field];
+    const value =
+      values && typeof values === "object"
+        ? (values as Record<string, unknown>)[name]
+        : undefined;
+    if (schema.type === "object" && schema.properties)
+      return [field, ...fieldsIn(schema.properties, value, field.path)];
+    if (schema.type === "array" && schema.items && Array.isArray(value))
+      return [
+        field,
+        ...fieldsIn(
+          Object.fromEntries(
+            Array.from({ length: value.length }, (_, index) => [
+              String(index),
+              schema.items as MetadataSchema,
+            ]),
+          ),
+          value,
+          field.path,
+        ),
+      ];
+    return [field];
   });
 
-/** Set (or, for undefined, leave out) a value in a map at a path of keys, without changing the original */
+/** Set a value without mutation, leaving out map keys and retaining list indices for hidden items. */
 const withValueAt = (
-  values: Record<string, unknown>,
+  values: Record<string, unknown> | unknown[],
   [key, ...rest]: string[],
   value: unknown,
-): Record<string, unknown> => {
-  const current = values[key as string];
+): Record<string, unknown> | unknown[] => {
+  const current = (values as Record<string, unknown>)[key as string];
   const next = rest.length
     ? withValueAt(
         current && typeof current === "object"
-          ? (current as Record<string, unknown>)
+          ? (current as Record<string, unknown> | unknown[])
           : {},
         rest,
         value,
       )
     : value;
+  if (Array.isArray(values)) {
+    const copy = [...values];
+    copy[Number(key)] = next;
+    return copy;
+  }
   return next === undefined
     ? Object.fromEntries(
         Object.entries(values).filter(([name]) => name !== key),
       )
     : { ...values, [key as string]: next };
+};
+
+/** Remove hidden list items after conditions have settled, without shifting paths while resolving them. */
+const compactLists = (
+  value: unknown,
+  hidden: Set<string>,
+  path: string[] = [],
+): unknown => {
+  const prefix = path.length ? `${path.join(".")}.` : "";
+  if (![...hidden].some((key) => key.startsWith(prefix))) return value;
+  if (Array.isArray(value))
+    return value.flatMap((item, index) => {
+      const childPath = [...path, String(index)];
+      return hidden.has(childPath.join("."))
+        ? []
+        : [compactLists(item, hidden, childPath)];
+    });
+  if (
+    value &&
+    typeof value === "object" &&
+    (Object.getPrototypeOf(value) === Object.prototype ||
+      Object.getPrototypeOf(value) === null)
+  )
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        compactLists(item, hidden, [...path, key]),
+      ]),
+    );
+  return value;
+};
+
+/** Map a path in compacted values back to the original list indices. */
+export const resolvedFieldPath = (
+  compactPath: string,
+  values: Record<string, unknown>,
+  hidden: ReadonlySet<string>,
+): string => {
+  let value: unknown = values;
+  const path: string[] = [];
+  for (const part of compactPath.split("/")) {
+    let key = part;
+    if (Array.isArray(value) && /^\d+$/.test(part)) {
+      const indices = Array.from(
+        { length: value.length },
+        (_, index) => index,
+      ).filter((index) => !hidden.has([...path, String(index)].join(".")));
+      const index = indices[Number(part)];
+      if (index !== undefined) key = String(index);
+    }
+    path.push(key);
+    value =
+      value && typeof value === "object"
+        ? (value as Record<string, unknown>)[key]
+        : undefined;
+  }
+  return path.join("/");
 };
 
 /** Values with their fields' defaults and hidden fields applied, and which fields are hidden */
@@ -259,7 +351,9 @@ export interface ResolvedFields {
  * Apply fields' `defaultValue`, `showWhen` and `hideWhen` to values: shown fields without a value get their default,
  * and hidden fields' values (and those of fields in a hidden group) are left out. Conditions are checked again until
  * nothing changes, as hiding or filling in one value can show or hide another. The values are in the fields' order,
- * then any values without a field.
+ * then any values without a field. `preserveListIndices` keeps hidden items as undefined for editing; by default
+ * they are removed from the returned lists. Conditions use the field's containing object, or the item itself for a
+ * list item's own conditions. Paths prefixed with `#root.` use the root values instead.
  *
  * @example
  * resolveFields(
@@ -271,8 +365,9 @@ export interface ResolvedFields {
 export const resolveFields = (
   schemas: Record<string, MetadataSchema>,
   values: Record<string, unknown>,
+  options: { preserveListIndices?: boolean } = {},
 ): ResolvedFields => {
-  const fields = fieldsIn(schemas);
+  const fields = fieldsIn(schemas, values);
   /** The values with some fields hidden, and the others' defaults filled in */
   const apply = (hidden: Set<string>) =>
     fields.reduce((result, { path, schema }) => {
@@ -282,17 +377,35 @@ export const resolveFields = (
       if (hidden.has(key))
         return valueAt(result, key) === undefined
           ? result
-          : withValueAt(result, path, undefined);
+          : (withValueAt(result, path, undefined) as Record<string, unknown>);
       return defaultValue !== undefined && valueAt(result, key) === undefined
-        ? withValueAt(result, path, defaultValue)
+        ? (withValueAt(result, path, defaultValue) as Record<string, unknown>)
         : result;
     }, values);
+  const initial = apply(new Set());
   /** The fields hidden by the conditions, checked on the values (with a hidden group's fields hidden too) */
   const hiddenBy = (current: Record<string, unknown>) =>
     fields.reduce((hidden, { path, schema }) => {
+      const parent = path.slice(0, -1).join(".");
+      const originalItem = valueAt(initial, path.join("."));
+      // A hidden list item's own conditions still need its original value to decide whether it can reappear.
+      const conditionValues =
+        Array.isArray(valueAt(values, parent)) &&
+        valueAt(current, path.join(".")) === undefined &&
+        originalItem !== undefined
+          ? originalItem
+          : Array.isArray(valueAt(values, parent))
+            ? valueAt(current, path.join("."))
+            : parent
+              ? valueAt(current, parent)
+              : current;
       if (
-        hidden.has(path.slice(0, -1).join(".")) ||
-        !fieldShown(schema.$edahaField as EdahaFieldExtensions, current)
+        hidden.has(parent) ||
+        !fieldShown(
+          schema.$edahaField as EdahaFieldExtensions,
+          conditionValues,
+          current,
+        )
       )
         hidden.add(path.join("."));
       return hidden;
@@ -300,7 +413,7 @@ export const resolveFields = (
   // Each round starts again from the given values, so a value hidden in one round can show in the next. It stops when
   // the same fields are hidden twice; the limit stops conditions that contradict each other going on forever.
   let hidden = new Set<string>();
-  let current = apply(hidden);
+  let current = initial;
   for (let round = 0; round <= fields.length; round++) {
     const next = hiddenBy(current);
     if ([...next].join("\0") === [...hidden].join("\0")) break;
@@ -309,8 +422,11 @@ export const resolveFields = (
   }
   // In the fields' order, then any other values
   const order = Object.keys(schemas);
+  const resolved = options.preserveListIndices
+    ? current
+    : (compactLists(current, hidden) as Record<string, unknown>);
   const ordered = Object.fromEntries(
-    Object.entries(current).sort(
+    Object.entries(resolved).sort(
       ([a], [b]) =>
         (order.indexOf(a) + 1 || Infinity) - (order.indexOf(b) + 1 || Infinity),
     ),

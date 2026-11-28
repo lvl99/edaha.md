@@ -155,6 +155,30 @@ describe("matchesConditions", () => {
       false,
     );
   });
+
+  it("resolves root references through condition groups without changing local paths", () => {
+    const local = { enabled: false, "#rooted": true };
+    const root = { enabled: true, settings: { mode: "large" } };
+    expect(
+      matchesConditions(
+        local,
+        {
+          and: [
+            ["enabled", "=", false],
+            { or: [["#root.settings.mode", "=", "large"]] },
+            ["#root.enabled", "=", true],
+          ],
+        },
+        root,
+      ),
+    ).toBe(true);
+    expect(matchesConditions(local, ["#rooted", "=", true], root)).toBe(true);
+    expect(matchesConditions(local, ["#root.missing", "=", null], root)).toBe(
+      true,
+    );
+    expect(matchesConditions(root, ["#root.enabled", "=", true])).toBe(true);
+    expect(matchesConditions(local, ["#root", "!=", null], root)).toBe(true);
+  });
 });
 
 describe("fieldShown", () => {
@@ -220,7 +244,7 @@ describe("resolveFields", () => {
           },
           url: {
             type: "string",
-            $edahaField: { url: true, showWhen: ["credit.name", "!=", "Ann"] },
+            $edahaField: { url: true, showWhen: ["name", "!=", "Ann"] },
           },
         },
         $edahaField: { hideWhen: ["off", "=", true] },
@@ -266,5 +290,360 @@ describe("resolveFields", () => {
     };
     // It still gives values
     expect(resolveFields(fields, {}).values).toBeTypeOf("object");
+  });
+
+  it("resolves defaults and conditions independently inside nested lists", () => {
+    const fields: MetadataDefinitions = {
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            enabled: {
+              type: "boolean",
+              $edahaField: { checkbox: true, defaultValue: false },
+            },
+            note: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: ["enabled", "=", true],
+                defaultValue: "Ready",
+              },
+            },
+            details: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  enabled: { type: "boolean", $edahaField: { checkbox: true } },
+                  value: {
+                    type: "string",
+                    $edahaField: {
+                      text: true,
+                      hideWhen: ["enabled", "=", false],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const input = {
+      entries: [
+        {
+          enabled: true,
+          details: [
+            { enabled: false, value: "hidden" },
+            { enabled: true, value: "shown" },
+          ],
+        },
+        { note: "hidden", details: [] },
+      ],
+    };
+    expect(resolveFields(fields, input)).toEqual({
+      values: {
+        entries: [
+          {
+            enabled: true,
+            note: "Ready",
+            details: [{ enabled: false }, { enabled: true, value: "shown" }],
+          },
+          { enabled: false, details: [] },
+        ],
+      },
+      hidden: new Set(["entries.0.details.0.value", "entries.1.note"]),
+    });
+    expect(input.entries[1]?.note).toBe("hidden");
+  });
+
+  it("uses only the containing object for each field's conditions", () => {
+    const schema: MetadataDefinitions = {
+      enabled: { type: "boolean", $edahaField: { checkbox: true } },
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            enabled: { type: "boolean", $edahaField: { checkbox: true } },
+            note: {
+              type: "string",
+              $edahaField: { text: true, showWhen: ["enabled", "=", true] },
+            },
+            nested: {
+              type: "object",
+              properties: {
+                enabled: { type: "boolean", $edahaField: { checkbox: true } },
+                detail: {
+                  type: "string",
+                  $edahaField: { text: true, showWhen: ["enabled", "=", true] },
+                },
+                rootOnly: {
+                  type: "string",
+                  $edahaField: {
+                    text: true,
+                    showWhen: ["rootOnly", "=", true],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const result = resolveFields(schema, {
+      enabled: true,
+      rootOnly: true,
+      entries: [
+        {
+          enabled: true,
+          note: "one",
+          nested: { enabled: false, detail: "hidden", rootOnly: "hidden" },
+        },
+        {
+          enabled: false,
+          note: "hidden",
+          nested: { enabled: true, detail: "two" },
+        },
+      ],
+    });
+    expect(result.values).toEqual({
+      enabled: true,
+      rootOnly: true,
+      entries: [
+        { enabled: true, note: "one", nested: { enabled: false } },
+        { enabled: false, nested: { enabled: true, detail: "two" } },
+      ],
+    });
+    expect(result.hidden).toEqual(
+      new Set([
+        "entries.0.nested.detail",
+        "entries.0.nested.rootOnly",
+        "entries.1.note",
+        "entries.1.nested.rootOnly",
+      ]),
+    );
+  });
+
+  it("allows dot paths into the containing object's descendants", () => {
+    const fields: MetadataDefinitions = {
+      group: {
+        type: "object",
+        properties: {
+          options: {
+            type: "object",
+            properties: {
+              enabled: {
+                type: "boolean",
+                $edahaField: { checkbox: true, defaultValue: true },
+              },
+            },
+          },
+          note: {
+            type: "string",
+            $edahaField: {
+              text: true,
+              showWhen: ["options.enabled", "=", true],
+            },
+          },
+        },
+      },
+    };
+    expect(
+      resolveFields(fields, { group: { options: {}, note: "shown" } }).values,
+    ).toEqual({ group: { options: { enabled: true }, note: "shown" } });
+  });
+
+  it("uses resolved root values in nested objects and list item conditions", () => {
+    const fields: MetadataDefinitions = {
+      enabled: {
+        type: "boolean",
+        $edahaField: { checkbox: true, defaultValue: true },
+      },
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          $edahaField: { showWhen: ["#root.enabled", "=", true] },
+          properties: {
+            enabled: { type: "boolean", $edahaField: { checkbox: true } },
+            note: {
+              type: "string",
+              $edahaField: {
+                text: true,
+                showWhen: {
+                  and: [
+                    ["enabled", "=", true],
+                    ["#root.enabled", "=", true],
+                  ],
+                },
+              },
+            },
+            nested: {
+              type: "object",
+              properties: {
+                text: {
+                  type: "string",
+                  $edahaField: {
+                    text: true,
+                    hideWhen: ["#root.enabled", "=", false],
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      labels: {
+        type: "array",
+        items: {
+          type: "string",
+          $edahaField: { text: true, showWhen: ["#root.enabled", "=", true] },
+        },
+      },
+    };
+    const entries = [
+      { enabled: true, note: "shown", nested: { text: "shown" } },
+      { enabled: false, note: "hidden", nested: { text: "shown" } },
+    ];
+    expect(resolveFields(fields, { entries, labels: ["one"] }).values).toEqual({
+      enabled: true,
+      entries: [entries[0], { enabled: false, nested: { text: "shown" } }],
+      labels: ["one"],
+    });
+    expect(
+      resolveFields(fields, { enabled: false, entries, labels: ["one"] })
+        .values,
+    ).toEqual({ enabled: false, entries: [], labels: [] });
+  });
+
+  it("rechecks root conditions after a root field is hidden", () => {
+    const fields: MetadataDefinitions = {
+      enabled: {
+        type: "boolean",
+        $edahaField: {
+          checkbox: true,
+          defaultValue: true,
+          hideWhen: ["off", "=", true],
+        },
+      },
+      off: { type: "boolean", $edahaField: { checkbox: true } },
+      group: {
+        type: "object",
+        properties: {
+          note: {
+            type: "string",
+            $edahaField: { text: true, showWhen: ["#root.enabled", "=", true] },
+          },
+        },
+      },
+    };
+    expect(
+      resolveFields(fields, { off: true, group: { note: "hidden" } }),
+    ).toEqual({
+      values: { off: true, group: {} },
+      hidden: new Set(["enabled", "group.note"]),
+    });
+  });
+
+  it("removes hidden list items without shifting indices until conditions finish", () => {
+    const fields: MetadataDefinitions = {
+      items: {
+        type: "array",
+        items: {
+          type: "object",
+          $edahaField: { hideWhen: ["hidden", "=", true] },
+          properties: {
+            hidden: { type: "boolean", $edahaField: { checkbox: true } },
+            name: { type: "string", $edahaField: { text: true } },
+          },
+        },
+      },
+    };
+    const values = {
+      items: [
+        { hidden: true, name: "A" },
+        { hidden: false, name: "B" },
+      ],
+    };
+    const hidden = new Set(["items.0", "items.0.hidden", "items.0.name"]);
+    expect(resolveFields(fields, values)).toEqual({
+      values: { items: [{ hidden: false, name: "B" }] },
+      hidden,
+    });
+    expect(
+      resolveFields(fields, values, { preserveListIndices: true }),
+    ).toEqual({
+      values: { items: [undefined, { hidden: false, name: "B" }] },
+      hidden,
+    });
+  });
+
+  it("applies defaults to scalar items and conditions to their list", () => {
+    const fields: MetadataDefinitions = {
+      show: { type: "boolean", $edahaField: { checkbox: true } },
+      items: {
+        type: "array",
+        $edahaField: { showWhen: ["show", "=", true] },
+        items: {
+          type: "string",
+          $edahaField: {
+            text: true,
+            defaultValue: "new",
+          },
+        },
+      },
+    };
+    expect(
+      resolveFields(fields, { show: true, items: [undefined, "kept"] }).values,
+    ).toEqual({
+      show: true,
+      items: ["new", "kept"],
+    });
+    expect(resolveFields(fields, { show: false, items: ["a", "b"] })).toEqual({
+      values: { show: false },
+      hidden: new Set(["items", "items.0", "items.1"]),
+    });
+  });
+
+  it("does not use root values for conditions on scalar list items", () => {
+    const fields: MetadataDefinitions = {
+      show: { type: "boolean", $edahaField: { checkbox: true } },
+      items: {
+        type: "array",
+        items: {
+          type: "string",
+          $edahaField: { text: true, showWhen: ["show", "=", true] },
+        },
+      },
+    };
+    expect(resolveFields(fields, { show: true, items: ["a"] })).toEqual({
+      values: { show: true, items: [] },
+      hidden: new Set(["items.0"]),
+    });
+  });
+
+  it("uses item defaults to keep an item hidden by its own condition", () => {
+    const fields: MetadataDefinitions = {
+      entries: {
+        type: "array",
+        items: {
+          type: "object",
+          $edahaField: { hideWhen: ["off", "=", true] },
+          properties: {
+            off: {
+              type: "boolean",
+              $edahaField: { checkbox: true, defaultValue: true },
+            },
+          },
+        },
+      },
+    };
+    expect(resolveFields(fields, { entries: [{}] })).toEqual({
+      values: { entries: [] },
+      hidden: new Set(["entries.0", "entries.0.off"]),
+    });
   });
 });

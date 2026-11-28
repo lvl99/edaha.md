@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  lstat,
   mkdir,
   readdir,
   readFile,
@@ -642,7 +643,8 @@ export class ArticleStore {
     const { webPath } = await this.sharedFiles();
     return (file: ArticleLocation & { name: string }) =>
       isShared(file)
-        ? webPath + sharedFilePath(file)
+        ? webPath +
+          sharedFilePath(file).split("/").map(encodeURIComponent).join("/")
         : articleUrl(file.type, file.slug) + file.name;
   }
 
@@ -655,6 +657,25 @@ export class ArticleStore {
     if (slug && !isSafeSharedPath(slug))
       throw new EditorError(404, "File not found");
     return join((await this.sharedFiles()).root, slug);
+  }
+
+  /** Reject symlinks in a shared move's destination so it stays inside the shared files folder. */
+  private async checkSharedDestination(slug: string) {
+    if (!slug) return;
+    if (!isSafeSharedPath(slug))
+      throw new EditorError(400, "Invalid shared folder");
+    let path = (await this.sharedFiles()).root;
+    for (const part of slug.split("/")) {
+      path = join(path, part);
+      try {
+        const entry = await lstat(path);
+        if (entry.isSymbolicLink() || !entry.isDirectory())
+          throw new EditorError(400, "Invalid shared folder");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+        throw error;
+      }
+    }
   }
 
   /** A file's path on disk: in an article's folder or the shared files folder. Throws a 404 EditorError if there is no such file. */
@@ -691,9 +712,13 @@ export class ArticleStore {
     const url = (await this.fileUrls())(file);
     // A shared file hosted elsewhere can also be referred to at its address there
     const { url: hostedUrl, webPath } = await this.sharedFiles();
+    const rawUrl = isShared(file) ? webPath + sharedFilePath(file) : url;
     const hosted =
       isShared(file) && hostedUrl
-        ? [hostedUrl + url.slice(webPath.length)]
+        ? [
+            hostedUrl + url.slice(webPath.length),
+            hostedUrl + rawUrl.slice(webPath.length),
+          ]
         : [];
     const changed: ArticleLocation[] = [];
     for (const { type, slug } of index.articles()) {
@@ -704,6 +729,7 @@ export class ArticleStore {
           siteUrl,
           type === file.type && slug === file.slug,
         ),
+        ...fileReferences(file.name, rawUrl, siteUrl, false),
         ...hosted,
         ...extraReferences,
       ];
@@ -797,7 +823,7 @@ export class ArticleStore {
   }
 
   /**
-   * Move a file into another article's folder or the top of the shared files folder, or rename it where it is (moving
+   * Move a file into another article's folder or a shared files folder, or rename it where it is (moving
    * it to its own folder with another name). References to it in every article point at it where it went: by name in
    * the article it went into, or else at its path on the website (or full address, if they used one). Throws a
    * `FileConflictError` if a file there already has its name, unless it is to be overwritten.
@@ -813,10 +839,8 @@ export class ArticleStore {
     { name, overwrite = false }: { name?: string; overwrite?: boolean } = {},
   ): Promise<FileMoved> {
     const fromPath = await this.filePath(from.type, from.slug, from.name);
-    const sameFolder = from.type === to.type && from.slug === to.slug;
-    // Moves into the shared files folder go to its top; renames stay where they are
-    const folder: ArticleLocation =
-      isShared(to) && !sameFolder ? { type: to.type, slug: "" } : to;
+    const folder = to;
+    if (isShared(folder)) await this.checkSharedDestination(folder.slug);
     if (!isShared(folder)) await this.source(folder.type, folder.slug);
     const moved = {
       ...folder,

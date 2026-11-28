@@ -421,6 +421,8 @@ types:
 
 `$edahaField` has an optional `title`, `description` and `info` (shown under the label), and exactly one field kind, set to `true` or to its options:
 
+Field titles support inline Markdown and safe inline HTML in the editor; descriptions and info also support block Markdown and safe block HTML, such as paragraphs and lists. Links work in descriptions and info; links in titles are shown as text. Scripts, event handlers, unsafe URLs and other unsupported HTML are removed. A schema's `title` and `description` are used the same way when the field does not override them.
+
 | Field kind                                                               | Shows                                                                                                                                                                                                              |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `text`, `email`, `url`, `tel`, `color`, `date`, `time`, `datetime-local` | An input of that type.                                                                                                                                                                                             |
@@ -484,7 +486,32 @@ metadata:
 
 A hidden field's value is left out: the editor doesn't save it, and templates don't get it. A field with both shows when `showWhen` matches and `hideWhen` doesn't. Conditions can use the other fields' values (with their defaults), so fields can show and hide as the author changes them.
 
-A condition is a list of a value's path (in dot notation from the top of the settings, e.g. `credit.name` or `images.0`), an operator, and a value: `=`, `!=`, `>`, `>=`, `<` and `<=` compare with one value (a missing value equals `null`); `in` and `not-in` check a list of values. Group conditions with `and` (all must match) or `or` (any must match), and nest groups; a list of groups must all match.
+A condition is a list of a value's path, an operator, and a value: `=`, `!=`, `>`, `>=`, `<` and `<=` compare with one value (a missing value equals `null`); `in` and `not-in` check a list of values. Paths are relative to the object containing the field: a top-level field can use `layout` or `credit.name`, while a field inside `credit` uses `name`. Paths can use dot notation to reach values within that object. Prefix a path with `#root.` to refer to the top-level metadata or embed options instead, e.g. `#root.layout`. For article metadata, the root contains the custom settings used by that article type, not core fields such as `title`. Group conditions with `and` (all must match) or `or` (any must match), and nest groups; a list of groups must all match.
+
+Conditions and defaults also apply inside lists. A condition on an object-valued item uses that item, and a condition on a field inside it uses the immediate object containing that field. Scalar items have no named local fields; use `#root.` to refer to a root value, or put a condition on the list itself to use its containing object's values. Hidden list items are omitted from the saved list; hidden properties are omitted from their item.
+
+```yaml
+metadata:
+  entries:
+    type: array
+    items:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          $edahaField: { checkbox: true }
+        note:
+          type: string
+          $edahaField:
+            text: true
+            showWhen:
+              and:
+                - ["enabled", "=", true]
+                - ["#root.showNotes", "=", true]
+  showNotes:
+    type: boolean
+    $edahaField: { checkbox: true, defaultValue: true }
+```
 
 ```yaml
 metadata:

@@ -1591,6 +1591,64 @@ edaha-editor[focus-mode] .edaha-article-main {
   color: var(--colour-text);
 }
 
+@media (max-width: 670px) {
+  .file-browser-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .file-browser-table thead,
+  .file-browser-table tbody {
+    display: block;
+  }
+
+  .file-browser-table thead tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+  }
+
+  .file-browser-table thead th {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .file-browser-table thead th:first-child,
+  .file-browser-table thead th:last-child {
+    display: none;
+  }
+
+  .file-browser-table tbody tr {
+    display: grid;
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--colour-border);
+  }
+
+  .file-browser-table tbody td {
+    display: block;
+    grid-column: 2;
+    padding: 0.15rem 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .file-browser-table tbody td:not(:first-child) {
+    white-space: normal;
+  }
+
+  .file-browser-table tbody td:first-child {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+  }
+
+  .file-browser-table td[data-label]::before {
+    content: attr(data-label) ": ";
+    font-weight: bold;
+  }
+}
+
 /* Custom metadata fields, built from the config file's schemas */
 edaha-metadata-field {
   display: block;
@@ -1679,6 +1737,16 @@ edaha-metadata-field {
   margin: 0.25rem 0;
   color: var(--colour-muted);
   font-size: var(--font-size-s);
+}
+
+.metadata-description > :first-child,
+.metadata-info > :first-child {
+  margin-top: 0;
+}
+
+.metadata-description > :last-child,
+.metadata-info > :last-child {
+  margin-bottom: 0;
 }
 
 /* Problems show above their field */

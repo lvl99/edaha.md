@@ -10,8 +10,33 @@ import {
   inputAttributes,
   inputValue,
   problemsAt,
+  problemsForFields,
   setAt,
 } from "..";
+
+describe("problemsForFields", () => {
+  it("maps compacted validation paths to the visible original list indices", () => {
+    const values = {
+      entries: [undefined, { rows: [undefined, { name: "" }] }],
+    };
+    const hidden = new Set(["entries.0", "entries.1.rows.0"]);
+    expect(
+      problemsForFields(
+        [
+          {
+            path: "entries/0/rows/0/name",
+            message: "is required",
+            level: "error",
+          },
+        ],
+        values,
+        hidden,
+      ),
+    ).toEqual([
+      { path: "entries/1/rows/1/name", message: "is required", level: "error" },
+    ]);
+  });
+});
 
 describe("fieldLabel and fieldDescription", () => {
   it("should use the field's, then the schema's, then the key", () => {

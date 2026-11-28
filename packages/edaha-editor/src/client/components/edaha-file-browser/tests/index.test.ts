@@ -116,6 +116,7 @@ const setup = async () => {
   });
   element.searchDelay = 0;
   element.confirm = vi.fn(() => true);
+  element.prompt = vi.fn((_message, value) => value);
   await element.show();
   await settle(element);
   return { api, element };
@@ -218,6 +219,7 @@ describe("edaha-file-browser", () => {
       ]),
     ).toEqual([
       ["Copy URL of photo.png", "Copy URL of photo.png"],
+      ["Rename photo.png…", "Rename photo.png…"],
       ["Move photo.png to shared files", "Move photo.png to shared files"],
       ["Replace photo.png…", "Replace photo.png…"],
       ["Delete photo.png…", "Delete photo.png…"],
@@ -627,7 +629,7 @@ describe("edaha-file-browser", () => {
       "Shared files/2026/11",
     );
     expect(row.querySelectorAll("td")[4]!.querySelector("a")).toBeNull();
-    expect(row.textContent).not.toContain("to shared files");
+    expect(row.textContent).toContain("to shared files");
     expect(
       [...element.querySelectorAll("#file-browser-type option")].map((o) =>
         o.textContent?.trim(),
@@ -653,7 +655,117 @@ describe("edaha-file-browser", () => {
       file: { type: "news", slug: "hello", name: "photo.png" },
       articles: [{ type: "news", slug: "hello" }],
     });
+  });
 
+  it("renames files and moves them into a chosen shared folder", async () => {
+    const { element, api } = await setup();
+    const changed = vi.fn();
+    element.addEventListener("files-changed", changed);
+    element.prompt = vi
+      .fn()
+      .mockReturnValueOnce(" cover.png ")
+      .mockReturnValueOnce("2026/11");
+    button(element, "Rename photo.png…").click();
+    await settle(element);
+    expect(api.moveFile).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "photo.png" }),
+      expect.objectContaining({ type: "news", slug: "hello" }),
+      { name: "cover.png" },
+    );
+    expect(changed).toHaveBeenCalled();
+    button(element, "Move photo.png to shared files").click();
+    await settle(element);
+    expect(api.moveFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "photo.png" }),
+      { type: "@shared", slug: "2026/11" },
+      {},
+    );
+    element.prompt = vi.fn(() => null);
+    button(element, "Rename photo.png…").click();
+    button(element, "Move photo.png to shared files").click();
+    await settle(element);
+    expect(api.moveFile).toHaveBeenCalledTimes(2);
+  });
+
+  it("skips or overwrites later conflicts only within the current upload", async () => {
+    const { element, api } = await setup();
+    element.uploadTo = "files";
+    const conflict = new ApiError("Clash", [], {
+      incoming: { name: "a.txt", kind: "other", size: 1 },
+      existing: summary(),
+    });
+    api.upload.mockRejectedValue(conflict);
+    const files = [new File(["a"], "a.txt"), new File(["b"], "b.txt")];
+    const skipped = element.upload(files);
+    await settle(element);
+    const dialog = find<EdahaFileConflict>(element, "edaha-file-conflict");
+    button(dialog, "Skip all conflicts").click();
+    await skipped;
+    expect(api.upload).toHaveBeenCalledTimes(2);
+    expect(dialog.open).toBe(false);
+    expect(status(element)).toBe("Skipped 2 conflicting files");
+
+    api.upload.mockReset();
+    api.upload.mockImplementation(async (_article, file, options) => {
+      if (!options?.overwrite) throw conflict;
+      return {
+        type: "@shared",
+        slug: "",
+        name: file.name,
+        url: `/files/${file.name}`,
+        reference: `/files/${file.name}`,
+      };
+    });
+    const overwritten = element.upload(files);
+    await settle(element);
+    button(dialog, "Overwrite all conflicts…").click();
+    await settle(element);
+    expect(api.upload).toHaveBeenCalledTimes(1);
+    button(dialog, "Yes, overwrite all").click();
+    await overwritten;
+    expect(api.upload.mock.calls.map((call) => call[2])).toEqual([
+      {},
+      { name: undefined, overwrite: true },
+      {},
+      { overwrite: true },
+    ]);
+    expect(status(element)).toBe("Uploaded 2 files to Shared files");
+    api.upload.mockReset();
+    api.upload.mockRejectedValue(conflict);
+    const next = element.upload([files[0]!]);
+    await settle(element);
+    expect(dialog.open).toBe(true);
+    expect(dialog.querySelector(".btn-overwrite-all")).toBeNull();
+    dialog.close();
+    await next;
+  });
+
+  it("keeps the chosen rename when resolving a destination conflict", async () => {
+    const { element, api } = await setup();
+    const existing = summary({
+      name: "cover.png",
+      url: "/news/hello/cover.png",
+    });
+    element.prompt = vi.fn(() => "cover.png");
+    api.moveFile.mockRejectedValueOnce(
+      new ApiError("Clash", [], { incoming: summary(), existing }),
+    );
+    button(element, "Rename photo.png…").click();
+    await settle(element);
+    const dialog = find<EdahaFileConflict>(element, "edaha-file-conflict");
+    await dialog.choose({ overwrite: true });
+    await settle(element);
+    expect(api.moveFile).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: "photo.png" }),
+      expect.objectContaining({ slug: "hello" }),
+      { name: "cover.png", overwrite: true },
+    );
+  });
+
+  it("moves a file to a chosen article and reports failures", async () => {
+    const { element, api } = await setup();
+    const changed = vi.fn();
+    element.addEventListener("files-changed", changed);
     // Moving to articles needs a way to choose one
     expect(element.textContent).not.toContain("to an article");
     const pick = vi
@@ -664,7 +776,7 @@ describe("edaha-file-browser", () => {
     await element.updateComplete;
     button(element, "Move photo.png to an article…").click();
     await settle(element);
-    expect(api.moveFile).toHaveBeenCalledTimes(1);
+    expect(api.moveFile).toHaveBeenCalledTimes(0);
     api.moveFile.mockResolvedValueOnce({
       type: "page",
       slug: "about",
@@ -682,7 +794,7 @@ describe("edaha-file-browser", () => {
       "Moved photo.png to page/about as photo-2.png",
     );
     // The article it went into is told about too
-    expect(changed.mock.calls[1]![0].detail.articles).toEqual([
+    expect(changed.mock.calls[0]![0].detail.articles).toEqual([
       { type: "page", slug: "about" },
     ]);
 
