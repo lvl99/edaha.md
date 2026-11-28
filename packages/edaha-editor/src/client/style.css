@@ -1739,6 +1739,16 @@ edaha-metadata-field {
   font-size: var(--font-size-s);
 }
 
+.metadata-description > :first-child,
+.metadata-info > :first-child {
+  margin-top: 0;
+}
+
+.metadata-description > :last-child,
+.metadata-info > :last-child {
+  margin-bottom: 0;
+}
+
 /* Problems show above their field */
 .metadata-problems,
 .metadata-warnings {

@@ -8,6 +8,7 @@ import {
   type MetadataProblem,
   type MetadataSchema,
 } from "@lvl99dotcom/edaha.md/generator/metadata";
+import { resolvedFieldPath } from "@lvl99dotcom/edaha.md/generator/fields";
 
 /**
  * A metadata value's label: its field's title, its schema's title, or its key.
@@ -184,3 +185,14 @@ export const problemsAt = (
   problems: MetadataProblem[],
   path: string,
 ): MetadataProblem[] => problems.filter((problem) => problem.path === path);
+
+/** Match validation paths in compacted values to the original indices shown in the editor. */
+export const problemsForFields = (
+  problems: MetadataProblem[],
+  values: Record<string, unknown>,
+  hidden: ReadonlySet<string>,
+): MetadataProblem[] =>
+  problems.map((problem) => ({
+    ...problem,
+    path: resolvedFieldPath(problem.path, values, hidden),
+  }));

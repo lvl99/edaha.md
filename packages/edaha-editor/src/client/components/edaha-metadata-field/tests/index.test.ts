@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import "..";
 import type { EdahaMetadataField } from "..";
 import type { MetadataSchema } from "@lvl99dotcom/edaha.md/generator/metadata";
+import { resolveFields } from "@lvl99dotcom/edaha.md/generator/fields";
 import { button, find, input, mount } from "../../../../shared/tests/helpers";
 
 afterEach(() => document.body.replaceChildren());
@@ -32,6 +33,191 @@ const setup = async (
 };
 
 describe("edaha-metadata-field", () => {
+  it("keeps list indices and hidden values when editing conditionally hidden items", async () => {
+    const schema: MetadataSchema = {
+      title: "Items",
+      type: "array",
+      items: {
+        type: "object",
+        $edahaField: { hideWhen: ["hidden", "=", true] },
+        properties: {
+          hidden: { type: "boolean", $edahaField: { checkbox: true } },
+          name: { type: "string", $edahaField: { text: true } },
+        },
+      },
+    };
+    const raw = [
+      { hidden: true, name: "A" },
+      { hidden: false, name: "B" },
+    ];
+    const { values, hidden } = resolveFields(
+      { items: schema },
+      { items: raw },
+      { preserveListIndices: true },
+    );
+    const { element, changes } = await setup("items", schema, values.items, {
+      rawValue: raw,
+      hiddenFields: hidden,
+    });
+    expect(element.querySelector("#meta-items-0-name")).toBeNull();
+    expect(find<HTMLInputElement>(element, "#meta-items-1-name").value).toBe(
+      "B",
+    );
+    button(element, "Add to Items").click();
+    button(element, "Delete Items 2").click();
+    expect(changes).toEqual([
+      { path: "items", value: [...raw, undefined] },
+      { path: "items", value: [raw[0]] },
+    ]);
+  });
+
+  it("renders block Markdown and safe HTML in accessible notes across updates", async () => {
+    const schema: MetadataSchema = {
+      title: "**Details**",
+      description: "First paragraph.\n\nSecond **paragraph**.\n\n- One\n- Two",
+      $edahaField: {
+        text: true,
+        info: "<div><p>Safe <em>HTML</em></p><ul><li>Item</li></ul></div>",
+      },
+    };
+    const { element, changes } = await setup("details", schema, "value");
+    const field = find<HTMLInputElement>(element, "input");
+    const description = find(element, "#meta-details-description");
+    const info = find(element, "#meta-details-info");
+    expect(description.querySelectorAll("p")).toHaveLength(2);
+    expect(
+      [...description.querySelectorAll("li")].map((item) => item.textContent),
+    ).toEqual(["One", "Two"]);
+    expect(find(info, "div p em").textContent).toBe("HTML");
+    expect(find(info, "div ul li").textContent).toBe("Item");
+    expect(field.getAttribute("aria-describedby")).toBe(
+      "meta-details-description meta-details-info",
+    );
+    element.schema = {
+      ...schema,
+      description: "Updated\n\n1. First\n2. [bad](javascript:alert(1))",
+      $edahaField: {
+        text: true,
+        info: '<div onclick="alert(1)"><script>alert(1)</script><a href="javascript:alert(1)">Unsafe</a></div>',
+      },
+    };
+    await element.updateComplete;
+    expect(find(element, "input")).toBe(field);
+    expect(description.querySelectorAll("ol li")).toHaveLength(2);
+    expect(info.querySelector("script, [onclick], a[href]")).toBeNull();
+    input(field, "new value");
+    expect(changes).toEqual([{ path: "details", value: "new value" }]);
+  });
+
+  it("renders field Markdown and safe HTML while preserving the input and its accessible notes on updates", async () => {
+    const schema: MetadataSchema = {
+      title: "**Site** <em>name</em>",
+      description:
+        "Read [help](https://example.com) and <strong>write</strong>",
+      $edahaField: {
+        text: true,
+        info: "Use `words` and <small>numbers</small>",
+      },
+    };
+    const { element, changes } = await setup("name", schema, "First", {
+      problems: [{ path: "name", message: "is wrong", level: "error" }],
+    });
+    const field = find<HTMLInputElement>(element, "input");
+    const label = find<HTMLLabelElement>(element, "label");
+    expect(label.htmlFor).toBe(field.id);
+    expect(find(label, "strong").textContent).toBe("Site");
+    expect(find(label, "em").textContent).toBe("name");
+    expect(find(element, "#meta-name-description a").getAttribute("href")).toBe(
+      "https://example.com",
+    );
+    expect(find(element, "#meta-name-info code").textContent).toBe("words");
+    expect(field.getAttribute("aria-describedby")).toBe(
+      "meta-name-description meta-name-info meta-name-problems",
+    );
+    expect(find(element, "#meta-name-problems").textContent?.trim()).toBe(
+      "Site name is wrong",
+    );
+    element.schema = { ...schema, description: "Updated **description**" };
+    element.value = "Second";
+    await element.updateComplete;
+    expect(find(element, "input")).toBe(field);
+    expect(field.value).toBe("Second");
+    expect(find(element, "#meta-name-description strong").textContent).toBe(
+      "description",
+    );
+    input(field, "Third");
+    expect(changes).toEqual([{ path: "name", value: "Third" }]);
+  });
+
+  it("removes unsafe markup and URLs without allowing interactive labels", async () => {
+    const { element } = await setup("unsafe", {
+      title:
+        '<a href="https://example.com">Name</a> <img src=x onerror="alert(1)">',
+      description:
+        '<script>alert(1)</script><svg onload="alert(1)"><a href="javascript:alert(1)">bad</a></svg>' +
+        '<a href="jav&#x61;script:alert(1)" onclick="alert(1)">bad link</a> ' +
+        '<a href="https://example.com" target="_blank" style="color:red">safe link</a>',
+      $edahaField: {
+        text: true,
+        info: '<iframe src="https://example.com"></iframe><em onmouseover="alert(1)">safe</em>',
+      },
+    });
+    expect(find(element, "label").textContent).toBe("Name ");
+    expect(element.querySelector("label a")).toBeNull();
+    expect(element.querySelector("script, svg, iframe, img")).toBeNull();
+    expect(
+      element.querySelector(
+        "[onclick], [onload], [onmouseover], [style], [target]",
+      ),
+    ).toBeNull();
+    const links = [
+      ...element.querySelectorAll<HTMLAnchorElement>(".metadata-description a"),
+    ];
+    expect(links[0]?.hasAttribute("href")).toBe(false);
+    expect(links[1]?.getAttribute("href")).toBe("https://example.com");
+    expect(find(element, ".metadata-info em").textContent).toBe("safe");
+  });
+
+  it("renders nested group and list labels while naming their buttons and messages as plain text", async () => {
+    const { element, changes } = await setup(
+      "credit",
+      {
+        title: "**Credit**",
+        type: "object",
+        properties: {
+          images: {
+            title: "*Images*",
+            type: "array",
+            description: "Choose **images**",
+            items: { type: "string", $edahaField: { text: true } },
+          },
+        },
+      },
+      { images: ["a"] },
+      {
+        problems: [
+          { path: "credit/images", message: "is wrong", level: "error" },
+        ],
+      },
+    );
+    expect(find(element, "legend strong").textContent).toBe("Credit");
+    expect(
+      find(element, "#meta-credit-images-description strong").textContent,
+    ).toBe("images");
+    expect(
+      find(element, 'label[for="meta-credit-images-0"] em').textContent,
+    ).toBe("Images");
+    expect(
+      find(element, "#meta-credit-images-problems").textContent?.trim(),
+    ).toBe("Images is wrong");
+    button(element, "Delete Images 1").click();
+    button(element, "Add to Images").click();
+    expect(changes).toEqual([
+      { path: "credit/images", value: [] },
+      { path: "credit/images", value: ["a", undefined] },
+    ]);
+  });
+
   it("should show a labelled input with its description, information and problems above it", async () => {
     const { element, changes } = await setup(
       "rating",

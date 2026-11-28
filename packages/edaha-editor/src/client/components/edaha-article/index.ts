@@ -49,9 +49,10 @@ import {
   type MetadataProblem,
   type MetadataSchema,
 } from "@lvl99dotcom/edaha.md/generator/metadata";
-import { setAt } from "../../metadataForm/index.ts";
+import { problemsForFields, setAt } from "../../metadataForm/index.ts";
 import {
   resolveFields,
+  resolvedFieldPath,
   type ResolvedFields,
 } from "@lvl99dotcom/edaha.md/generator/fields";
 import { icon } from "../../icons/index.ts";
@@ -989,7 +990,7 @@ export class EdahaArticle extends LitElement {
    * which fields are hidden (see resolveFields). Hidden values stay in the article's data until it is saved, so a
    * field shown again gets its value back.
    */
-  private resolvedMeta(): ResolvedFields {
+  private resolvedMeta(preserveListIndices = false): ResolvedFields {
     const definitions = this.metadata?.definitions ?? {};
     // The config file only lets types use defined fields
     const schemas = Object.fromEntries(
@@ -1003,6 +1004,7 @@ export class EdahaArticle extends LitElement {
       Object.fromEntries(
         Object.entries(this.data.meta ?? {}).filter(([key]) => key in schemas),
       ),
+      { preserveListIndices },
     );
   }
 
@@ -1020,15 +1022,31 @@ export class EdahaArticle extends LitElement {
         values[key] === undefined ? [] : [[key, values[key]]],
       ),
     );
+    const displayed = this.resolvedMeta(true);
+    /** Hidden required properties are deliberately absent from the resolved values. */
+    const visibleProblems = (problems: MetadataProblem[]) =>
+      problems.filter(
+        (problem) =>
+          problem.message !== "is required" ||
+          !displayed.hidden.has(
+            resolvedFieldPath(
+              problem.path,
+              displayed.values,
+              displayed.hidden,
+            ).replaceAll("/", "."),
+          ),
+      );
     if (this.checksInPage)
       try {
-        return Object.entries(shown).flatMap(([key, value]) =>
-          this.validator().validate(key, value),
+        return visibleProblems(
+          Object.entries(shown).flatMap(([key, value]) =>
+            this.validator().validate(key, value),
+          ),
         );
       } catch {
         this.checksInPage = false;
       }
-    return this.api.validateMetadata(shown);
+    return visibleProblems(await this.api.validateMetadata(shown));
   }
 
   /** Change a custom metadata value (or a value inside one) */
@@ -1540,7 +1558,8 @@ export class EdahaArticle extends LitElement {
       path=${key}
       .schema=${(this.metadata as MetadataInfo).definitions[key] as MetadataSchema}
       .value=${values[key]}
-      .problems=${this.metaProblems}
+      .rawValue=${this.data.meta?.[key]}
+      .problems=${problemsForFields(this.metaProblems, values, hidden)}
       .hiddenFields=${hidden}
       .chooseFile=${this.choosers().file}
       .fileUrl=${(name: string) => this.fileAddress(name)}
@@ -1554,7 +1573,7 @@ export class EdahaArticle extends LitElement {
    */
   private renderGroups(changed: Set<string>, typeOptions: FieldOption[]) {
     const customKeys = this.metadataKeys();
-    const resolved = this.resolvedMeta();
+    const resolved = this.resolvedMeta(true);
     const warnings = this.metadataWarnings();
     const withErrors = this.groupsWithErrors();
     return this.groups().map((group) => {
