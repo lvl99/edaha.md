@@ -2,6 +2,28 @@
 
 edaha.md follows [semantic versioning](https://semver.org).
 
+## 0.8.0 (2026-11-28)
+
+Settings field text supports Markdown and safe HTML, conditions work within lists, and the file browser gains more file operations.
+
+### Fixed
+
+- Required fields hidden by conditions inside lists no longer produce validation errors, and errors on visible items retain their correct positions.
+- Shared file destinations reject backslashes, null bytes and symlinked folder components.
+
+### Added
+
+- Settings field labels render inline Markdown and safe HTML; descriptions and info also support block Markdown and HTML. Unsafe markup, attributes and URLs are removed.
+- Conditions and defaults apply to fields inside list items, and `#root.` paths refer to top-level metadata or embed options.
+- The file browser can rename files and move files into existing or new shared subfolders, updating references.
+- Multi-file uploads can skip all conflicts or overwrite all conflicts after confirmation.
+- Docs: [field markup](https://edaha.md/docs/03-configuration/#metadata), [conditions](https://edaha.md/docs/03-configuration/#default-values-and-conditions) and [file browser operations](https://edaha.md/docs/09-wysiwyg-editor/#managing-files).
+
+### Changed
+
+- Nested field conditions use paths relative to their containing object, or the item itself for an item's condition; use `#root.` for top-level values.
+- The file browser displays stacked file rows on narrow screens.
+
 ## @lvl99dotcom/edaha-editor 0.7.1 (2026-11-26)
 
 The editor works in apps with a strict content security policy and allows their pages to show its previews.
