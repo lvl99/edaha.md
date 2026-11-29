@@ -58,6 +58,26 @@ export {
   type EmbedSources,
 } from "./embeds/index.ts";
 export {
+  buildPublishItems,
+  checkPublisherPlugins,
+  isPublisherPlugin,
+  publishFile,
+  resolvePublisherSecret,
+  runPublisher,
+  type PublishFile,
+  type PublishOutputTargetConfig,
+  type PublishRunContext,
+  type PublishRunItem,
+  type PublishRunItemAlternate,
+  type PublishRunItemArticle,
+  type PublishRunItemAsset,
+  type PublishRunItemError,
+  type PublishRunItemList,
+  type PublisherOptionSchema,
+  type PublisherPlugin,
+  type PublishConfig,
+} from "./publishing/index.ts";
+export {
   EDITOR_PACKAGE,
   EDITOR_PORT,
   loadEditor,

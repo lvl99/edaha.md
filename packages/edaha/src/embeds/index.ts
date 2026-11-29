@@ -1,6 +1,8 @@
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse } from "yaml";
 import type { ErrorObject, ValidateFunction } from "ajv";
 import { resolveFields } from "../generator/fields/index.ts";
 import {
@@ -248,9 +250,56 @@ export const loadPlugins = async (
       continue;
     }
     try {
-      const module = (await import(
-        pathToFileURL(require.resolve(entry)).href
-      )) as { default?: unknown };
+      const resolved = require.resolve(entry);
+      let packageDir = dirname(resolved);
+      for (;;) {
+        try {
+          await readFile(join(packageDir, "package.json"), "utf8");
+          break;
+        } catch {
+          const parent = dirname(packageDir);
+          if (parent === packageDir) break;
+          packageDir = parent;
+        }
+      }
+      try {
+        const manifestText = await readFile(
+          join(packageDir, "edahaplugin.yml"),
+          "utf8",
+        );
+        const manifest = parse(manifestText) as {
+          embed?: unknown;
+          publisher?: unknown;
+        };
+        const scripts = [
+          ...(Array.isArray(manifest.embed) ? manifest.embed : []),
+          ...(Array.isArray(manifest.publisher) ? manifest.publisher : []),
+        ].filter((script): script is string => typeof script === "string");
+        let loaded = false;
+        for (const script of scripts) {
+          const scriptPath = join(packageDir, script);
+          try {
+            await readFile(scriptPath, "utf8");
+            const module = (await import(pathToFileURL(scriptPath).href)) as {
+              default?: unknown;
+            };
+            plugins.push(
+              ...(Array.isArray(module.default)
+                ? module.default
+                : [module.default]),
+            );
+            loaded = true;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        if (loaded) continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      const module = (await import(pathToFileURL(resolved).href)) as {
+        default?: unknown;
+      };
       plugins.push(
         ...(Array.isArray(module.default) ? module.default : [module.default]),
       );

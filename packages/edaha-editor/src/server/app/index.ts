@@ -9,7 +9,14 @@ import {
   type EmbedPlugin,
   type EmbedSources,
 } from "@lvl99dotcom/edaha.md/embeds";
-import { withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import { buildSite, withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import {
+  buildPublishItems,
+  resolvePublisherSecret,
+  runPublisher,
+  type PublishRunContext,
+  type PublishRunItem,
+} from "@lvl99dotcom/edaha.md/publishing";
 import type { Logger } from "@lvl99dotcom/edaha.md/generator/types";
 import {
   editorHtmlToMarkdown,
@@ -540,6 +547,130 @@ export const createEditorApp = (
   app.get("/api/types", async (c) => c.json(await store.types()));
 
   app.get("/api/site", async (c) => c.json(await store.site()));
+  app.post("/api/publish", async (c) => {
+    const body = await c.req.json<{
+      kind?: "build" | "save" | "delete";
+      type?: string;
+      article?: string;
+      output?: string[];
+    }>();
+    const kind = body.kind ?? "build";
+    const location = store.publishLocation();
+    const result = await buildSite({
+      siteDir: location.siteDir,
+      configFile: location.configFile,
+    });
+    const publishing = await store.publishing();
+    if (!Object.keys(publishing.publish).length)
+      return c.json(
+        { status: "errored", errors: ["No publish targets are configured"] },
+        422,
+      );
+
+    const articles = result.articles.filter((article) => {
+      const typeMatches = body.type === undefined || article.type === body.type;
+      const articleMatches =
+        body.article === undefined ||
+        body.article === article.slug ||
+        body.article === `${article.type}/${article.slug}`;
+      return typeMatches && articleMatches;
+    });
+    const lists =
+      body.type === undefined
+        ? (result.lists ?? [])
+        : (result.lists ?? []).filter((list) => list.type === body.type);
+    let items: PublishRunItem[];
+    if (kind === "delete" && body.article) {
+      const type = body.type ?? "";
+      const typeUrl =
+        result.site?.types[type]?.url?.replace(/^\/|\/$/g, "") ?? type;
+      const articlePath =
+        body.article === "index"
+          ? `${typeUrl}/index.html`
+          : `${typeUrl}/${body.article}/index.html`;
+      items = [
+        {
+          kind: "asset",
+          file: {
+            name: "index.html",
+            path: articlePath,
+            size: 0,
+            mimeType: "text/html",
+            content: new Uint8Array(),
+            contentDigest: "",
+          },
+        },
+      ];
+    } else {
+      items = await buildPublishItems(result, articles, lists);
+    }
+
+    const outputFilters = body.output ?? [];
+    const runs: {
+      output: string;
+      target: string;
+      status: string;
+      errors: string[];
+    }[] = [];
+    for (const [output, targets] of Object.entries(publishing.publish)) {
+      for (const [target, targetConfig] of Object.entries(targets)) {
+        if (
+          outputFilters.length &&
+          !outputFilters.includes(output) &&
+          !outputFilters.includes(`${output}.${target}`)
+        )
+          continue;
+        const pluginName = String(targetConfig.plugin);
+        const plugin = publishing.publishers.find(
+          (candidate) => candidate.name === pluginName,
+        );
+        if (!plugin) {
+          runs.push({
+            output,
+            target,
+            status: "errored",
+            errors: [
+              `Publisher plugin "${pluginName}" isn't loaded by "plugins"`,
+            ],
+          });
+          continue;
+        }
+        const config = Object.fromEntries(
+          Object.entries(targetConfig).map(([key, value]) => [
+            key,
+            resolvePublisherSecret(value, process.env),
+          ]),
+        );
+        const runContext: PublishRunContext = {
+          kind,
+          startTime: new Date(),
+          endTime: undefined,
+          status: "running",
+          errors: [],
+          config: { ...config, plugin: pluginName },
+          site: result.site,
+        };
+        await runPublisher(plugin, items, runContext);
+        runs.push({
+          output,
+          target,
+          status: runContext.status,
+          errors: runContext.errors.map((error) => error.error.message),
+        });
+      }
+    }
+    if (!runs.length)
+      return c.json(
+        { status: "errored", errors: ["No publish targets matched"] },
+        422,
+      );
+    return c.json({
+      status: runs.every((run) => run.status === "completed")
+        ? "completed"
+        : "errored",
+      runs,
+    });
+  });
 
   app.get("/api/metadata", async (c) => c.json(await store.metadataInfo()));
 

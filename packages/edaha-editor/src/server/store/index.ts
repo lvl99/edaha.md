@@ -404,6 +404,23 @@ export class ArticleStore {
   }
 
   /**
+   * Publishing configuration and loaded publisher plugins for backend publish requests.
+   * Credential values remain in the server process and are never sent by this method.
+   */
+  async publishing() {
+    const config = await this.config();
+    return {
+      publish: config.publish,
+      publishers: config.publishers,
+    };
+  }
+
+  /** The site folder and config file used by the backend publish request. */
+  publishLocation(): { siteDir: string; configFile: string } {
+    return { siteDir: this.siteDir, configFile: this.configFile };
+  }
+
+  /**
    * The website's name, the author of articles that don't name one (the config file's `author`, the website without
    * one, or none for `false`), and the types with their own default author.
    */

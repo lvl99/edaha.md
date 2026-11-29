@@ -114,7 +114,7 @@ describe("runCli", () => {
   });
 
   it("should refuse unknown commands, options and extra arguments", async () => {
-    for (const args of [["publish"], ["build", "--nope"], ["build", "extra"]]) {
+    for (const args of [["unknown"], ["build", "--nope"], ["build", "extra"]]) {
       const ctx = context();
       expect(await runCli(args, ctx), args.join(" ")).toBe(1);
       expect(ctx.error.mock.calls[0]?.[0]).toContain(USAGE);

@@ -866,7 +866,7 @@ export class EdahaArticle extends LitElement {
   /**
    * Save the article (creating or moving it as needed). Returns whether it was saved.
    */
-  async save(): Promise<boolean> {
+  async save(publish = false): Promise<boolean> {
     // Invalid custom metadata values aren't saved
     const { values } = this.resolvedMeta();
     const errors = await this.run(() =>
@@ -920,6 +920,27 @@ export class EdahaArticle extends LitElement {
         bubbles: true,
       }),
     );
+    if (publish) {
+      const published = await this.run(() =>
+        this.api.publish({
+          kind: "save",
+          type: location.type,
+          article: location.slug,
+        }),
+      );
+      if (!published) return false;
+      if (published.status === "completed") {
+        this.message = "Saved and published";
+        showToast(this, { kind: "success", message: this.message });
+      } else {
+        const message =
+          published.errors?.[0] ??
+          published.runs?.flatMap((run) => run.errors)[0] ??
+          "Publishing failed";
+        showToast(this, { kind: "error", message });
+        return false;
+      }
+    }
     return true;
   }
 
@@ -960,6 +981,20 @@ export class EdahaArticle extends LitElement {
       message: `Deleted "${this.data.title}"`,
     });
     this.dispatchEvent(new CustomEvent("article-deleted", { bubbles: true }));
+    if (this.confirm("Publish this deletion to configured targets?")) {
+      const published = await this.run(() =>
+        this.api.publish({
+          kind: "delete",
+          type: location.type,
+          article: location.slug,
+        }),
+      );
+      if (published?.status !== "completed")
+        showToast(this, {
+          kind: "error",
+          message: "The deletion was saved locally, but publishing failed",
+        });
+    }
   }
 
   /** Whether custom metadata is checked in the page (until its checks can't be compiled; see checkMetadata) */
@@ -1723,6 +1758,14 @@ export class EdahaArticle extends LitElement {
               ?disabled=${this.busy}
             >
               Save
+            </button>
+            <button
+              type="button"
+              class="btn"
+              ?disabled=${this.busy}
+              @click=${() => void this.save(true)}
+            >
+              Save &amp; publish
             </button>
             <button
               type="button"

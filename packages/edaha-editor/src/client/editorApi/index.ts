@@ -104,6 +104,18 @@ export interface PreviewPage {
   outputs: string[];
 }
 
+/** Result of a backend publishing request */
+export interface PublishResult {
+  status: "running" | "errored" | "completed";
+  runs?: {
+    output: string;
+    target: string;
+    status: "running" | "errored" | "completed";
+    errors: string[];
+  }[];
+  errors?: string[];
+}
+
 /**
  * Talks to the editor's local server (see src/server/app.ts): the page's own, or another at `baseUrl`.
  *
@@ -299,6 +311,18 @@ export class EditorApi {
   /** Delete an article and its files */
   remove({ type, slug }: ArticleLocation): Promise<void> {
     return this.request(`/api/articles/${type}/${slug}`, { method: "DELETE" });
+  }
+
+  /** Publish through the editor server's configured backend publisher plugins */
+  publish(
+    options: {
+      kind?: "build" | "save" | "delete";
+      type?: string;
+      article?: string;
+      output?: string[];
+    } = {},
+  ): Promise<PublishResult> {
+    return this.send("POST", "/api/publish", options);
   }
 
   /** The site's embed plugins */

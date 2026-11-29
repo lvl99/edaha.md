@@ -41,8 +41,12 @@ describe("parseConfig", () => {
       },
       types: {},
       plugins: [],
+      publishers: [],
+      publish: {},
       metadata: {},
       metadataGroups: {},
+      theme: undefined,
+      author: undefined,
     });
     expect(parseYaml(`${VALID}path: docs\n`).path).toBe("docs");
   });
@@ -129,6 +133,17 @@ describe("parseConfig", () => {
       expect(() => parseYaml(`${VALID}${settings}\n`), settings).toThrow(
         `edahaconfig.yml: ${message}`,
       );
+  });
+
+  it("should parse publish output targets", () => {
+    const config = parseYaml(
+      `${VALID}publish:\n  production:\n    sftp:\n      plugin: sftp\n      serverUrl: example.com\n`,
+    );
+    expect(config.publish).toEqual({
+      production: {
+        sftp: { plugin: "sftp", serverUrl: "example.com" },
+      },
+    });
   });
 
   it("should read embed plugins and reject anything else", () => {

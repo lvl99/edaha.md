@@ -28,6 +28,7 @@
   },
   "files": [
     "dist",
+    "edahaplugin.yml",
     "README.md",
     "LICENSE"
   ],

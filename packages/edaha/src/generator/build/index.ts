@@ -121,6 +121,10 @@ export interface BuildResult {
   filesOutputDir?: string | undefined;
   /** Rendered articles (published and unlisted) */
   articles: TemplateDataArticle[];
+  /** First pages of rendered lists, feeds and alternates where available */
+  lists?: TemplateDataList[];
+  /** Template data for the generated website */
+  site?: TemplateDataSite;
   /** Files written, relative to the output directory (and the publish directory); with `dryRun`, the pages rendered */
   files: string[];
   /**
@@ -725,6 +729,8 @@ export const buildSite = async (
       publishDir,
       filesOutputDir,
       articles: articles.map(({ article }) => article),
+      lists: [...firstPages.values()],
+      site,
       files: files.sort(),
       problems: [...problems.values()].map(({ problem, pages }) => ({
         ...problem,
@@ -780,6 +786,8 @@ export const buildSite = async (
     publishDir,
     filesOutputDir,
     articles: articles.map(({ article }) => article),
+    lists: [...firstPages.values()],
+    site,
     files: built,
   };
 };
