@@ -18,7 +18,7 @@ The editor only works on your own computer: nobody else can see it or use it.
 
 The editor fills the window in three columns, each scrolling on its own: the list of articles, the article's title and body, and its buttons and settings.
 
-On a phone or a narrow window, the list of articles opens from the menu button at the top, and **Save**, **Reset…** and **Delete…** sit in a bar at the bottom of the screen. Its **︽** button opens the article's settings over the whole screen; **︾** or Escape closes them.
+On a phone or a narrow window, the list of articles opens from the menu button at the top, and **Save**, **Reset** and **Delete** sit in a bar at the bottom of the screen. Its **︽** button opens the article's settings over the whole screen; **︾** or Escape closes them.
 
 On a wider window, **Focus mode** (the button at the top right of the title) hides the list of articles and the settings in the same way, keeping the title and body in the middle of the window, at most 900px wide. Choose it again to show them beside the article. Focus mode is off each time you open the editor.
 
@@ -140,8 +140,8 @@ When uploading multiple files, **Skip all conflicts** skips the current and late
 ## Saving, resetting and deleting
 
 - **Save** writes your changes. Saving also tidies the file's Markdown.
-- **Reset…** goes back to how the article was last saved.
-- **Delete…** deletes the article and all its files, after asking you.
+- **Reset** goes back to how the article was last saved.
+- **Delete** deletes the article and all its files, after asking you.
 
 If you open another article or start a new one with changes that aren't saved, the editor asks whether to save them first. Your browser also warns you before you close the page with unsaved changes.
 

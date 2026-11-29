@@ -299,7 +299,7 @@ describe("edaha-article", () => {
     ]);
     expect(element.querySelector(".hint")).toBeNull();
     expect(element.querySelector(".unsaved-notice")).toBeNull();
-    expect(button(element, "Delete…")).toBeDefined();
+    expect(button(element, "Delete")).toBeDefined();
   });
 
   it("should start a new article empty, with uploads into its folder disabled until saved", async () => {
@@ -801,18 +801,18 @@ describe("edaha-article", () => {
     const deleted = vi.fn();
     element.addEventListener("article-deleted", deleted);
     element.confirm = vi.fn(() => false);
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(api.remove).not.toHaveBeenCalled();
 
     element.confirm = vi.fn(() => true);
     api.remove.mockRejectedValueOnce(new Error("Busy"));
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(deleted).not.toHaveBeenCalled();
     expect(toasts).toEqual([{ kind: "error", message: "Busy" }]);
 
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(element.confirm).toHaveBeenCalledWith(
       'Delete "Hello" and all its files?',
@@ -1329,7 +1329,7 @@ describe("edaha-article changes", () => {
     });
     expect(marked(element)).toEqual([]);
     expect(element.dirty).toBe(false);
-    expect(button(element, "Reset…").disabled).toBe(true);
+    expect(button(element, "Reset").disabled).toBe(true);
     expect(button(element, "Save").classList).not.toContain("btn-save-dirty");
 
     input(find<HTMLInputElement>(field(element, "title"), "input"), "Changed");
@@ -1339,7 +1339,7 @@ describe("edaha-article changes", () => {
     expect(marked(element)).toEqual(["Title", "Tags"]);
     await editBody(element, "<p>New body</p>");
     expect(marked(element)).toEqual(["Title", "Body", "Tags"]);
-    expect(button(element, "Reset…").disabled).toBe(false);
+    expect(button(element, "Reset").disabled).toBe(false);
     // The save button shows there are changes to save
     expect(button(element, "Save").classList).toContain("btn-save-dirty");
 
@@ -1471,18 +1471,18 @@ describe("edaha-article changes", () => {
     await element.setMode("markdown");
     await settle(element);
     element.confirm = vi.fn(() => false);
-    button(element, "Reset…").click();
+    button(element, "Reset").click();
     expect(element.confirm).toHaveBeenCalledWith(RESET_QUESTION);
     expect(element.data.title).toBe("Changed");
 
     element.confirm = vi.fn(() => true);
-    button(element, "Reset…").click();
+    button(element, "Reset").click();
     await settle(element);
     expect(element.data.title).toBe("Hello");
     expect(element.data.bodyHtml).toBe("<p>Body</p>");
     expect(element.mode).toBe("wysiwyg");
     expect(marked(element)).toEqual([]);
-    expect(button(element, "Reset…").disabled).toBe(true);
+    expect(button(element, "Reset").disabled).toBe(true);
     expect(toasts.at(-1)).toEqual({
       kind: "success",
       message: "Reset to the last saved version",
@@ -1498,7 +1498,7 @@ describe("edaha-article changes", () => {
           ".edaha-article-controls .btn-reset, .edaha-article-controls .btn-delete, .edaha-article-controls .btn-metadata-toggle",
         ),
       ].map((b) => b.textContent?.replace(/\s+/g, " ").trim()),
-    ).toEqual(["Reset…", "Delete…", "︽ Article settings"]);
+    ).toEqual(["Reset", "Delete", "︽ Article settings"]);
 
     find<HTMLButtonElement>(element, ".save-arrow").click();
     await settle(element);

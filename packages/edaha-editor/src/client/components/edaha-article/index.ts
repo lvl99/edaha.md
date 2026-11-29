@@ -345,7 +345,7 @@ export const moveFileAddresses = (
  * The article form: title and body, with its configuration (type, status, slug, date, author, excerpt, thumbnail, tags
  * and attachments) beside it. The body can be edited as rich text ("WYSIWYG") or Markdown, or previewed as the website
  * would show the article with its type's "single" template. Saving a changed type or slug moves the article's folder.
- * Fields changed since the last save are marked with an asterisk, and "Reset…" puts back the last saved version.
+ * Fields changed since the last save are marked with an asterisk, and "Reset" puts back the last saved version.
  *
  * Fires `article-saved` (detail: the article's location), `article-deleted`, `edaha-toast` for success and error
  * messages (see `showToast`), and `focus-mode-change` (detail: whether focus mode should be on) from the focus mode
@@ -1827,7 +1827,7 @@ export class EdahaArticle extends LitElement {
               ?disabled=${this.busy || !this.dirty}
               @click=${() => this.reset()}
             >
-              Reset…
+              Reset
             </button>
             ${
               this.location
@@ -1837,7 +1837,7 @@ export class EdahaArticle extends LitElement {
                     ?disabled=${this.busy}
                     @click=${() => void this.deleteArticle()}
                   >
-                    Delete…
+                    Delete
                   </button>`
                 : nothing
             }
