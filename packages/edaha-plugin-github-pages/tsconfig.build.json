@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "lib": ["es2022"],
+    "types": ["node"],
+    "paths": {
+      "@lvl99dotcom/edaha.md": ["../edaha/dist/index.d.ts"],
+      "@lvl99dotcom/edaha.md/*": ["../edaha/dist/*/index.d.ts"]
+    }
+  },
+  "include": ["src"],
+  "exclude": ["src/**/tests"]
+}

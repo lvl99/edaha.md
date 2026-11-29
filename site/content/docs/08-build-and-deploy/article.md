@@ -96,6 +96,26 @@ edaha publish --output "production.sftp"
 
 Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.
 
+For GitHub Pages branch deployment, install `@lvl99dotcom/edaha-plugin-github-pages` and configure the repository, branch and token:
+
+```yaml
+plugins:
+  - "@lvl99dotcom/edaha-plugin-github-pages"
+
+publish:
+  production:
+    github:
+      plugin: "GitHub Pages"
+      repository: "owner/repository"
+      branch: "gh-pages"
+      token:
+        env: "EDAHA_PLUGIN_GITHUB_PAGES_TOKEN"
+      cname: "www.example.com"
+      noJekyll: true
+```
+
+The plugin clones the deployment branch, replaces full-build output or updates save/delete paths, adds `.nojekyll`, optionally writes `CNAME`, and pushes only if the branch changed.
+
 ### Example: GitHub Pages
 
 This GitHub Actions workflow builds the website and publishes it to GitHub Pages on every push to `main`. Save it as `.github/workflows/pages.yml`, and choose "GitHub Actions" as the source in your repository's Pages settings:

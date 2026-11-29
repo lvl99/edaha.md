@@ -257,6 +257,7 @@ pnpm site:publish   # build site/ and publish it to the gh-pages branch (GitHub 
   - `src/shared/tests/`: test helpers.
 - `packages/edaha-theme-default/` (`@lvl99dotcom/edaha-theme-default`): the default templates and stylesheet.
 - `packages/edaha-plugin-youtube/`, `packages/edaha-plugin-bandcamp/`, `packages/edaha-plugin-mermaidjs/`, `packages/edaha-plugin-toc/`, `packages/edaha-plugin-codehighlight/`: embed plugins.
+- `packages/edaha-plugin-ftp/`, `packages/edaha-plugin-sftp/`, `packages/edaha-plugin-github-pages/`: publisher plugins.
 - `scripts/`: the `site:*` scripts for edaha.md's own website.
 - `site/`: edaha.md's own website and docs.
 

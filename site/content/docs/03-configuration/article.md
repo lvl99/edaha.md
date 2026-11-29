@@ -258,6 +258,26 @@ publish:
       path: "/srv/www"
 ```
 
+GitHub Pages can publish the same build to an explicitly named repository branch:
+
+```yaml
+plugins:
+  - "@lvl99dotcom/edaha-plugin-github-pages"
+
+publish:
+  production:
+    github:
+      plugin: "GitHub Pages"
+      repository: "owner/repository"
+      branch: "gh-pages"
+      token:
+        env: "EDAHA_PLUGIN_GITHUB_PAGES_TOKEN"
+      cname: "www.example.com"
+      noJekyll: true
+```
+
+The `cname` setting writes a root `CNAME` file; it does not create DNS records or change the repository's GitHub Pages settings.
+
 Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use `env` references or local private-key paths; editor-native secure secret storage is not implemented yet.
 
 ### `reservedPaths`
