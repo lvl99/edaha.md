@@ -3,10 +3,7 @@ import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, normalize, resolve, sep } from "node:path";
 import { promisify } from "node:util";
-import type {
-  PublisherPlugin,
-  PublishRunContext,
-} from "@lvl99dotcom/edaha.md/publishing";
+import type { PublisherPlugin } from "@lvl99dotcom/edaha.md/publishing";
 
 const execFileAsync = promisify(execFile);
 
@@ -158,21 +155,17 @@ export const githubPages: PublisherPlugin = {
         GIT_CONFIG_VALUE_0: `Authorization: basic ${encodedToken}`,
       };
 
-      let branchExists = false;
-      try {
-        await git(
-          dir,
-          gitEnv,
-          "ls-remote",
-          "--exit-code",
-          "--heads",
-          repoUrl,
-          `refs/heads/${branch}`,
-        );
-        branchExists = true;
-      } catch {
-        branchExists = false;
-      }
+      const branchExists = await git(
+        dir,
+        gitEnv,
+        "ls-remote",
+        "--exit-code",
+        "--heads",
+        repoUrl,
+        `refs/heads/${branch}`,
+      )
+        .then(() => true)
+        .catch(() => false);
 
       await rm(dir, { recursive: true, force: true });
       await mkdir(dir, { recursive: true });
