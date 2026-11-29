@@ -981,20 +981,6 @@ export class EdahaArticle extends LitElement {
       message: `Deleted "${this.data.title}"`,
     });
     this.dispatchEvent(new CustomEvent("article-deleted", { bubbles: true }));
-    if (this.confirm("Publish this deletion to configured targets?")) {
-      const published = await this.run(() =>
-        this.api.publish({
-          kind: "delete",
-          type: location.type,
-          article: location.slug,
-        }),
-      );
-      if (published?.status !== "completed")
-        showToast(this, {
-          kind: "error",
-          message: "The deletion was saved locally, but publishing failed",
-        });
-    }
   }
 
   /** Whether custom metadata is checked in the page (until its checks can't be compiled; see checkMetadata) */

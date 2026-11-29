@@ -2,17 +2,14 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import mime from "mime-types";
-import type { MetadataDefinitions } from "../generator/metadata/index.ts";
 import type { BuildResult } from "../generator/build/index.ts";
 import type {
   TemplateDataArticle,
   TemplateDataList,
-  TemplateDataSite,
 } from "../generator/types/index.ts";
 import type {
   PublishFile,
   PublisherPlugin,
-  PublishOutputTargetConfig,
   PublishRunContext,
   PublishRunItem,
   PublishRunItemError,
@@ -85,33 +82,46 @@ export const buildPublishItems = async (
   lists: readonly TemplateDataList[] = [],
 ): Promise<PublishRunItem[]> => {
   const items: PublishRunItem[] = [];
+  const articleFiles = new Set<string>();
   for (const article of articles) {
     for (const fileName of result.files)
       if (fileName === `${article.url.replace(/^\/|\/$/g, "")}/index.html`) {
+        articleFiles.add(fileName);
         const file = await publishFile(result.outputDir, fileName);
         items.push({
           kind: "article",
           file,
           article: {
             ...article,
-            alternates: article.alternates.map((alternate) => ({
-              ...alternate,
-              file: {
-                ...file,
-                path: alternate.url,
-                name: basename(alternate.url),
-              },
-            })),
+            alternates: await Promise.all(
+              article.alternates.map(async (alternate) => {
+                const path = alternate.url.replace(/^\/|\/$/g, "");
+                const alternateFile = await publishFile(
+                  result.outputDir,
+                  path,
+                ).catch(() => ({
+                  ...file,
+                  path,
+                  name: basename(path),
+                }));
+                return { ...alternate, file: alternateFile };
+              }),
+            ),
           },
         });
       }
   }
   for (const list of lists)
-    for (const fileName of result.files)
-      if (
-        fileName.startsWith(list.url.replace(/^\/|\/$/g, "")) ||
-        list.url === "/"
-      ) {
+    for (const fileName of result.files) {
+      const base = list.url.replace(/^\/|\/$/g, "");
+      const listFile =
+        fileName === (base ? `${base}/index.html` : "index.html") ||
+        fileName === (base ? `${base}/feed.xml` : "feed.xml") ||
+        fileName === (base ? `${base}/feed.json` : "feed.json") ||
+        (base !== "" &&
+          /^index\.[a-z0-9]+$/.test(fileName.split("/").at(-1) ?? "") &&
+          fileName.startsWith(`${base}/`));
+      if (listFile && !articleFiles.has(fileName)) {
         const file = await publishFile(result.outputDir, fileName);
         items.push({
           kind: "list",
@@ -123,6 +133,7 @@ export const buildPublishItems = async (
           },
         });
       }
+    }
   const classified = new Set(items.map((item) => item.file.path));
   for (const fileName of result.files)
     if (!classified.has(fileName))
@@ -174,11 +185,7 @@ export const runPublisher = async (
           item,
         };
         context.errors.push(publishedError);
-        try {
-          await plugin.publish.catch?.(publishedError, context);
-        } catch (catchError) {
-          throw catchError;
-        }
+        await plugin.publish.catch?.(publishedError, context);
       }
     }
   } catch (error) {

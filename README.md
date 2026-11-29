@@ -73,18 +73,22 @@ The build writes the website into `my-site/build`. The editor runs at [http://12
 edaha build    # Build the site into the config file's outputDir (and copy it into publishDir, if set)
 edaha check    # Check the site's and theme's templates for problems, by file and line, without building (--render: and render every page)
 edaha editor   # Run the local article editor (only reachable from this computer)
+edaha publish  # Build and publish through configured publisher plugins
 ```
 
-| Option                  | Command | Description                                                                          |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `-c`, `--config <file>` | all     | The config file. Default: the first one found (see [Config file](#config-file))      |
-| `--dir <folder>`        | all     | The folder to look for a config file in. Default: the current folder                 |
-| `--site-url <url>`      | build   | The website's absolute URL, for feeds. Default: `SITE_URL`, then `siteUrl` in config |
-| `--output-dir <folder>` | build   | Build into this folder instead of `outputDir`, without copying into `publishDir`     |
-| `--render`              | check   | Also render every page as the build would, without writing anything                  |
-| `--port <number>`       | editor  | The port to listen on. Default: 5180                                                 |
-| `-h`, `--help`          |         | Show help                                                                            |
-| `-v`, `--version`       |         | Show the version                                                                     |
+| Option                   | Command | Description                                                                          |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------ |
+| `-c`, `--config <file>`  | all     | The config file. Default: the first one found (see [Config file](#config-file))      |
+| `--dir <folder>`         | all     | The folder to look for a config file in. Default: the current folder                 |
+| `--site-url <url>`       | build   | The website's absolute URL, for feeds. Default: `SITE_URL`, then `siteUrl` in config |
+| `--output-dir <folder>`  | build   | Build into this folder instead of `outputDir`, without copying into `publishDir`     |
+| `--render`               | check   | Also render every page as the build would, without writing anything                  |
+| `--port <number>`        | editor  | The port to listen on. Default: 5180                                                 |
+| `-t`, `--type <name>`    | publish | Publish an article type (repeatable)                                                 |
+| `-a`, `--article <name>` | publish | Publish an article slug or `type/slug` (repeatable)                                  |
+| `-o`, `--output <name>`  | publish | Publish to an output or `output.target` (repeatable)                                 |
+| `-h`, `--help`           |         | Show help                                                                            |
+| `-v`, `--version`        |         | Show the version                                                                     |
 
 > For more information, see [Build & deploy](https://edaha.md/docs/08-build-and-deploy/) and [WYSIWYG Editor](https://edaha.md/docs/09-wysiwyg-editor/).
 

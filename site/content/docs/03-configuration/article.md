@@ -118,6 +118,7 @@ The folder that holds the config file is the **site folder**. Every folder in th
 | `theme`          | No       | The theme your templates and static files override: a folder or a package.              |
 | `outputDir`      | No       | The folder the website is built into.                                                   |
 | `publishDir`     | No       | A folder outside the site folder that the built website is copied into.                 |
+| `publish`        | No       | Publisher outputs and targets, grouped by an output key and target key.                 |
 | `siteUrl`        | No       | The website's absolute URL, for links in RSS feeds.                                     |
 | `reservedPaths`  | No       | Paths at the website's root that articles and article types can't use.                  |
 | `files`          | No       | The shared files folder: files any article can use, and where new uploads go.           |
@@ -236,6 +237,28 @@ Before copying, the files that the previous build published there are removed. T
 ```yaml
 publishDir: ../app/dist
 ```
+
+### `publish`
+
+Publisher plugin targets for sending a generated website to FTP/SFTP or another external destination. Add the publisher package under `plugins`, then configure named outputs and targets:
+
+```yaml
+plugins:
+  - "@lvl99dotcom/edaha-plugin-sftp"
+
+publish:
+  production:
+    sftp:
+      plugin: "SFTP"
+      serverUrl: "sftp.example.com"
+      port: 22
+      username: "deploy"
+      password:
+        env: "EDAHA_SFTP_PASSWORD"
+      path: "/srv/www"
+```
+
+Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use `env` references or local private-key paths; editor-native secure secret storage is not implemented yet.
 
 ### `reservedPaths`
 

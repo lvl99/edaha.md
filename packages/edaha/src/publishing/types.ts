@@ -5,7 +5,6 @@ import type {
   TemplateDataList,
   TemplateDataSite,
   TemplateDataAlternate,
-  TemplateDataAttachment,
 } from "../generator/types/index.ts";
 
 /** A publisher plugin's option schemas */

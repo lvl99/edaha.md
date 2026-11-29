@@ -272,7 +272,7 @@ export const runCli = async (
       const lists = (result.lists ?? []).filter(
         (list) => typeFilters.length === 0 || typeFilters.includes(list.type),
       );
-      let items: PublishRunItem[] = await buildPublishItems(
+      const items: PublishRunItem[] = await buildPublishItems(
         result,
         articles,
         lists,

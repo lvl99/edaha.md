@@ -82,6 +82,20 @@ Upload the contents of the build folder to your host's web root. That's all: the
 
 edaha.md's URLs start at the website's root (e.g. `/site.css`, `/news/`), so publish the website at the root of its domain or sub-domain.
 
+## Publishing with plugins
+
+Install a publisher package, add it to `plugins`, and configure named targets under `publish`:
+
+```sh
+edaha publish
+edaha publish --type page
+edaha publish --article "page/home"
+edaha publish --output production
+edaha publish --output "production.sftp"
+```
+
+Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.
+
 ### Example: GitHub Pages
 
 This GitHub Actions workflow builds the website and publishes it to GitHub Pages on every push to `main`. Save it as `.github/workflows/pages.yml`, and choose "GitHub Actions" as the source in your repository's Pages settings:

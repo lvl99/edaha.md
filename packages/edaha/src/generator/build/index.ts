@@ -20,6 +20,8 @@ import {
   cachedFetch,
   EMBED_PAGE_PARTS,
   EmbedResolver,
+  EMBED_BLOCK,
+  splitEmbed,
   type EmbedPlugin,
 } from "../../embeds/index.ts";
 import { loadArticle } from "../article/index.ts";
@@ -618,6 +620,20 @@ export const buildSite = async (
         },
       });
       if (article && built) {
+        article.embeds = [...text.matchAll(EMBED_BLOCK)].flatMap((match) => {
+          if (!match[1]) return [];
+          const parts = splitEmbed(match[2] ?? "");
+          return [
+            {
+              key: match[1],
+              raw: match[0],
+              content: parts.content,
+              options: Object.keys(parts.options).length
+                ? parts.options
+                : undefined,
+            },
+          ];
+        });
         article.alternates = articleAlternates(
           article.url,
           outputExtensions(templates.outputs(type, article.template)),

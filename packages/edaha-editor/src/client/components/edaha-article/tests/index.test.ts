@@ -1486,7 +1486,13 @@ describe("edaha-article changes", () => {
       [...element.querySelectorAll(".edaha-article-controls .btn")].map((b) =>
         b.textContent?.replace(/\s+/g, " ").trim(),
       ),
-    ).toEqual(["Save", "Reset…", "Delete…", "︽ Article settings"]);
+    ).toEqual([
+      "Save",
+      "Save & publish",
+      "Reset…",
+      "Delete…",
+      "︽ Article settings",
+    ]);
   });
 });
 
