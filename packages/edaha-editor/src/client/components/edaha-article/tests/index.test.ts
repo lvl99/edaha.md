@@ -67,6 +67,11 @@ const fakeApi = () =>
       slug: data.slug,
     })),
     remove: vi.fn(async () => undefined),
+    publish: vi.fn(async () => ({
+      status: "completed",
+      runs: [],
+      errors: [],
+    })),
     templates: vi.fn(async (type: string) =>
       type === "page" ? ["home", "single"] : ["single"],
     ),
@@ -101,6 +106,7 @@ const fakeApi = () =>
       | "create"
       | "save"
       | "remove"
+      | "publish"
       | "upload"
       | "templates"
       | "toMarkdown"
@@ -1459,7 +1465,7 @@ describe("edaha-article changes", () => {
   });
 
   it("should reset to the saved article after confirming", async () => {
-    const { element } = await changesSetup();
+    const { element, api } = await changesSetup();
     input(find<HTMLInputElement>(field(element, "title"), "input"), "Changed");
     await editBody(element, "<p>New body</p>");
     await element.setMode("markdown");
@@ -1481,18 +1487,30 @@ describe("edaha-article changes", () => {
       kind: "success",
       message: "Reset to the last saved version",
     });
-    // Reset sits between Save and Delete…
-    expect(
-      [...element.querySelectorAll(".edaha-article-controls .btn")].map((b) =>
-        b.textContent?.replace(/\s+/g, " ").trim(),
-      ),
-    ).toEqual([
+    expect(element.querySelector(".save-main")?.textContent?.trim()).toBe(
       "Save",
-      "Save & publish",
-      "Reset…",
-      "Delete…",
-      "︽ Article settings",
-    ]);
+    );
+    expect(element.querySelector(".save-arrow")).not.toBeNull();
+    expect(element.querySelector('[role="menuitem"]')).toBeNull();
+    expect(
+      [
+        ...element.querySelectorAll(
+          ".edaha-article-controls .btn-reset, .edaha-article-controls .btn-delete, .edaha-article-controls .btn-metadata-toggle",
+        ),
+      ].map((b) => b.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["Reset…", "Delete…", "︽ Article settings"]);
+
+    find<HTMLButtonElement>(element, ".save-arrow").click();
+    await settle(element);
+    const publish = find<HTMLButtonElement>(element, '[role="menuitem"]');
+    expect(publish.textContent?.trim()).toBe("Save & Publish");
+    publish.click();
+    await settle(element);
+    expect(api.publish).toHaveBeenCalledWith({
+      kind: "save",
+      type: "article",
+      article: "hello",
+    });
   });
 });
 

@@ -441,6 +441,62 @@ fieldset {
   color: var(--colour-background);
 }
 
+.save-control {
+  position: relative;
+  display: inline-flex;
+}
+
+.save-control .save-main {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.save-control .save-arrow {
+  width: var(--button-size-base);
+  padding: 0;
+  border-left: 0;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.save-arrow-icon {
+  width: 0;
+  height: 0;
+  border-top: 0.35em solid currentColor;
+  border-right: 0.35em solid transparent;
+  border-left: 0.35em solid transparent;
+}
+
+.save-menu {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  left: 0;
+  z-index: 20;
+  min-width: max(12rem, 100%);
+  padding: 0.25rem;
+  background: var(--colour-background);
+  border: 1px solid var(--colour-border);
+  border-radius: var(--border-radius-base);
+  box-shadow: 0 0.25rem 1rem rgb(0 0 0 / 15%);
+}
+
+.save-menu button {
+  width: 100%;
+  min-height: var(--button-size-base);
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: var(--border-radius-s);
+  color: var(--colour-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.save-menu button:hover,
+.save-menu button:focus-visible {
+  background: var(--colour-surface);
+}
+
 .edaha-title {
   font-size: var(--font-size-h3);
   padding: 0;

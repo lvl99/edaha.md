@@ -380,6 +380,7 @@ export class EdahaArticle extends LitElement {
     site: { attribute: false },
     metaProblems: { state: true },
     openGroups: { state: true },
+    saveMenuOpen: { state: true },
     compact: { attribute: false },
     focusMode: { attribute: false },
     pickFile: { attribute: false },
@@ -428,6 +429,8 @@ export class EdahaArticle extends LitElement {
   declare metaProblems: MetadataProblem[];
   /** The keys of the settings groups that are open */
   declare openGroups: Set<string>;
+  /** Whether the Save action menu is open */
+  declare saveMenuOpen: boolean;
   /** Whether the editor's layout is compact (on narrow screens, or in focus mode) */
   declare compact: boolean;
   /** Whether focus mode is on */
@@ -490,6 +493,7 @@ export class EdahaArticle extends LitElement {
     this.bodyChanged = false;
     this.metaProblems = [];
     this.openGroups = openedByDefault(BUILT_IN_GROUPS);
+    this.saveMenuOpen = false;
     this.compact = false;
     this.focusMode = false;
   }
@@ -509,9 +513,27 @@ export class EdahaArticle extends LitElement {
     );
   }
 
+  /** Close the Save action menu when a pointer activates outside it */
+  private readonly closeSaveMenuFromOutside = (event: PointerEvent): void => {
+    const control = this.querySelector(".save-control");
+    if (
+      this.saveMenuOpen &&
+      control &&
+      event.target instanceof Node &&
+      !control.contains(event.target)
+    )
+      this.saveMenuOpen = false;
+  };
+
   override connectedCallback(): void {
     super.connectedCallback();
     void this.loadEmbeds();
+    document.addEventListener("pointerdown", this.closeSaveMenuFromOutside);
+  }
+
+  override disconnectedCallback(): void {
+    document.removeEventListener("pointerdown", this.closeSaveMenuFromOutside);
+    super.disconnectedCallback();
   }
 
   /** A new article starts with focus in its title, ready to type */
@@ -1738,21 +1760,67 @@ export class EdahaArticle extends LitElement {
           <!-- In the compact layout, a bar at the bottom of the screen that opens the settings full screen -->
           <div class="edaha-article-controls">
             <!-- Marked while there are unsaved changes, to show the article should be saved -->
-            <button
-              type="submit"
-              class="btn btn-save ${classMap({ "btn-save-dirty": this.dirty })}"
-              ?disabled=${this.busy}
+            <div
+              class="save-control"
+              @keydown=${(event: KeyboardEvent) => {
+                if (event.key === "Escape") {
+                  this.saveMenuOpen = false;
+                  this.querySelector<HTMLButtonElement>(".save-arrow")?.focus();
+                }
+              }}
             >
-              Save
-            </button>
-            <button
-              type="button"
-              class="btn"
-              ?disabled=${this.busy}
-              @click=${() => void this.save(true)}
-            >
-              Save &amp; publish
-            </button>
+              <button
+                type="submit"
+                class="btn btn-save save-main ${classMap({ "btn-save-dirty": this.dirty })}"
+                ?disabled=${this.busy}
+                @click=${() => {
+                  this.saveMenuOpen = false;
+                }}
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                class="btn save-arrow"
+                aria-label="More save actions"
+                aria-haspopup="menu"
+                aria-expanded=${this.saveMenuOpen ? "true" : "false"}
+                aria-controls="save-action-menu"
+                ?disabled=${this.busy}
+                @click=${() => {
+                  this.saveMenuOpen = !this.saveMenuOpen;
+                  if (this.saveMenuOpen)
+                    void this.updateComplete.then(() =>
+                      this.querySelector<HTMLButtonElement>(
+                        '[role="menuitem"]',
+                      )?.focus(),
+                    );
+                }}
+              >
+                <span class="save-arrow-icon" aria-hidden="true"></span>
+              </button>
+              ${
+                this.saveMenuOpen
+                  ? html`<div
+                      id="save-action-menu"
+                      class="save-menu"
+                      role="menu"
+                      aria-label="Save actions"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        @click=${() => {
+                          this.saveMenuOpen = false;
+                          void this.save(true);
+                        }}
+                      >
+                        Save &amp; Publish
+                      </button>
+                    </div>`
+                  : nothing
+              }
+            </div>
             <button
               type="button"
               class="btn btn-reset"
