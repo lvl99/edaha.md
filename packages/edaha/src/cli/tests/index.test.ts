@@ -78,7 +78,7 @@ const publisher = (name, packageName) => ({ name, packageName, options: {}, publ
 } });
 export default { ...${JSON.stringify(config)},
   plugins: [publisher("First service", "@example/first"), publisher("Second service", "@example/second")],
-  publish: { production: {
+  publish: { development: { plugin: "@example/first", username: "direct" }, production: {
     testing: [{ plugin: "@example/first", username: { env: "USER_A" } }, { plugin: "@example/second", username: { env: "USER_B" } }],
     other: { plugin: "@example/first", username: "not-selected" }
   } }
@@ -98,6 +98,13 @@ export default { ...${JSON.stringify(config)},
     expect(await runCli(["publish", "-o", "production.testing"], ctx)).toBe(0);
     expect(readFileSync(logPath, "utf8")).toBe(
       "@example/first:one\n@example/second:two\n",
+    );
+    expect(await runCli(["publish", "-o", "development"], ctx)).toBe(0);
+    expect(readFileSync(logPath, "utf8")).toBe(
+      "@example/first:one\n@example/second:two\n@example/first:direct\n",
+    );
+    expect(ctx.log).toHaveBeenCalledWith(
+      "Published 1 items to development with First service",
     );
   });
 });

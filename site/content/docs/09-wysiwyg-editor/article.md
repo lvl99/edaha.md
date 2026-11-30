@@ -143,7 +143,9 @@ When uploading multiple files, **Skip all conflicts** skips the current and late
 - **Reset** goes back to how the article was last saved.
 - **Delete** deletes the article and all its files, after asking you.
 
-Choose the arrow beside **Save**, then **Save & Publish**, to publish the saved article. A dialog shows build and publishing progress; **View publishing log** lists each generated file and the result of publishing it. Published files include their website URL, size and time; skipped files and errors are reported separately. The log follows new entries unless you scroll up to read earlier ones.
+Choose the arrow beside **Save**, then **Save & Publish**, to publish the saved article. If there is more than one publisher service, choose which to publish to; all are selected by default. Checking or clearing a group selects or clears its services. Cancelling leaves the article saved without publishing. A single service starts automatically.
+
+A dialog shows build and publishing progress; **View publishing log** lists each generated file and the result of publishing it. Published files include their website URL, size and time; skipped files and errors are reported separately. The log follows new entries unless you scroll up to read earlier ones.
 
 If you open another article or start a new one with changes that aren't saved, the editor asks whether to save them first. Your browser also warns you before you close the page with unsaved changes.
 

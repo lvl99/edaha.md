@@ -21,6 +21,15 @@ export interface ArticleLocation {
   slug: string;
 }
 
+/** Publisher choices without publisher options or credentials */
+export interface PublishOutputChoice {
+  key: string;
+  targets: {
+    key: string;
+    services: { id: string; plugin: string; name?: string }[];
+  }[];
+}
+
 /** The result of publishing through the editor server */
 export interface PublishResult {
   status: "running" | "errored" | "completed";

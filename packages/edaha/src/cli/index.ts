@@ -357,11 +357,11 @@ export const runCli = async (
           const message =
             contextData.errors.at(-1)?.error.message ?? "Publishing failed";
           throw new Error(
-            `${selection.output}.${selection.target} (${pluginName}): ${message}`,
+            `${selection.output}${selection.target ? `.${selection.target}` : ""} (${pluginName}): ${message}`,
           );
         }
         context.log(
-          `Published ${items.length} items to ${selection.output}.${selection.target} with ${plugin.name}`,
+          `Published ${items.length} items to ${selection.output}${selection.target ? `.${selection.target}` : ""} with ${plugin.name}`,
         );
       }
       return 0;

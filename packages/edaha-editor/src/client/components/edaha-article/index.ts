@@ -1,4 +1,10 @@
-import { html, LitElement, nothing, type PropertyValues } from "lit";
+import {
+  html,
+  LitElement,
+  nothing,
+  type PropertyValues,
+  type TemplateResult,
+} from "lit";
 import { classMap } from "lit/directives/class-map.js";
 import { styleMap } from "lit/directives/style-map.js";
 import { slugify } from "@lvl99dotcom/edaha.md/generator/slug";
@@ -12,6 +18,7 @@ import type {
   FileKind,
   FileSummary,
   PublishProgressEvent,
+  PublishOutputChoice,
 } from "../../../server/types/index.ts";
 import type { FileChooser } from "../edaha-file-browser/index.ts";
 import {
@@ -81,6 +88,53 @@ const formatFileSize = (size: number): string =>
 const formatDuration = (elapsedMs: number): string =>
   `${(elapsedMs / 1000).toFixed(1)}s`;
 
+interface PublishChoiceNode {
+  label: string;
+  ids: string[];
+  children?: PublishChoiceNode[];
+}
+
+/** Arrange outputs and services into the labels shown in the selection dialog */
+const publishChoiceTree = (
+  outputs: PublishOutputChoice[],
+): PublishChoiceNode[] =>
+  outputs.map((output) => {
+    const targetNodes = output.targets.map((target) => {
+      const services = target.services.map((service) => ({
+        label: service.name ?? service.plugin,
+        ids: [service.id],
+      }));
+      const ids = services.flatMap((service) => service.ids);
+      const service = target.services[0];
+      if (services.length === 1 && service) {
+        return {
+          label:
+            service.name ??
+            (target.key ? `${target.key} (${service.plugin})` : output.key),
+          ids,
+        };
+      }
+      return { label: target.key || output.key, ids, children: services };
+    });
+    const ids = targetNodes.flatMap((target) => target.ids);
+    const target = output.targets[0];
+    const node = targetNodes[0];
+    if (targetNodes.length === 1 && target && node) {
+      if (target.services.length === 1 && target.services[0])
+        return {
+          ...node,
+          label:
+            target.services[0].name ??
+            [output.key, target.key].filter(Boolean).join("."),
+        };
+      return {
+        ...node,
+        label: [output.key, target.key].filter(Boolean).join("."),
+      };
+    }
+    return { label: output.key, ids, children: targetNodes };
+  });
+
 /** A readable log row and its status icon for a publishing progress event */
 const publishProgressLine = (
   event: PublishProgressEvent,
@@ -100,7 +154,7 @@ const publishProgressLine = (
       };
     case "publish-start":
       return {
-        text: `Publishing ${event.output}.${event.target} with ${event.plugin}`,
+        text: `Publishing ${[event.output, event.target].filter(Boolean).join(".")} with ${event.plugin}`,
       };
     case "publish-item":
       if (event.status === "skipped")
@@ -117,7 +171,7 @@ const publishProgressLine = (
     case "publish-complete":
       return {
         icon: event.status === "completed" ? "🟢" : "🔴",
-        text: `${event.status === "completed" ? "Published" : "Publishing failed"} ${event.total} files to ${event.output}.${event.target} with ${event.plugin} (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
+        text: `${event.status === "completed" ? "Published" : "Publishing failed"} ${event.total} files to ${[event.output, event.target].filter(Boolean).join(".")} with ${event.plugin} (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
       };
     case "complete":
       return {
@@ -447,6 +501,9 @@ export class EdahaArticle extends LitElement {
     publishProgressOpen: { state: true },
     publishProgressEvents: { state: true },
     publishProgressComplete: { state: true },
+    publishChoicesOpen: { state: true },
+    publishChoiceNodes: { state: true },
+    selectedPublishIds: { state: true },
     compact: { attribute: false },
     focusMode: { attribute: false },
     pickFile: { attribute: false },
@@ -503,6 +560,9 @@ export class EdahaArticle extends LitElement {
   declare publishProgressEvents: PublishProgressEvent[];
   /** Whether the streamed publish operation has finished */
   declare publishProgressComplete: boolean;
+  declare publishChoicesOpen: boolean;
+  declare publishChoiceNodes: PublishChoiceNode[];
+  declare selectedPublishIds: Set<string>;
   /** Whether the editor's layout is compact (on narrow screens, or in focus mode) */
   declare compact: boolean;
   /** Whether focus mode is on */
@@ -535,6 +595,7 @@ export class EdahaArticle extends LitElement {
   private bodyChecks = 0;
   private savedBodies = 0;
   private publishProgressLogFollowing = true;
+  private resolvePublishChoices?: (ids: string[] | undefined) => void;
 
   /** The waiting body check, if any */
   private bodyTimer?: ReturnType<typeof setTimeout> | undefined;
@@ -570,6 +631,9 @@ export class EdahaArticle extends LitElement {
     this.publishProgressOpen = false;
     this.publishProgressEvents = [];
     this.publishProgressComplete = false;
+    this.publishChoicesOpen = false;
+    this.publishChoiceNodes = [];
+    this.selectedPublishIds = new Set();
     this.compact = false;
     this.focusMode = false;
   }
@@ -609,6 +673,8 @@ export class EdahaArticle extends LitElement {
 
   override disconnectedCallback(): void {
     document.removeEventListener("pointerdown", this.closeSaveMenuFromOutside);
+    this.resolvePublishChoices?.(undefined);
+    this.resolvePublishChoices = undefined;
     super.disconnectedCallback();
   }
 
@@ -623,6 +689,18 @@ export class EdahaArticle extends LitElement {
   }
 
   protected override updated(): void {
+    const choices = this.querySelector<HTMLDialogElement>(
+      ".publish-choices-dialog",
+    );
+    if (
+      this.publishChoicesOpen &&
+      choices &&
+      !choices.open &&
+      typeof choices.showModal === "function"
+    ) {
+      choices.showModal();
+      choices.querySelector("h2")?.focus();
+    }
     const dialog = this.querySelector<HTMLDialogElement>(
       ".publish-progress-dialog",
     );
@@ -638,6 +716,50 @@ export class EdahaArticle extends LitElement {
     const log = this.querySelector<HTMLElement>(".publish-progress-log");
     if (log && this.publishProgressLogFollowing)
       log.scrollTop = log.scrollHeight;
+  }
+
+  /** Close the selection dialog and continue with the selected services, or cancel publishing */
+  private finishPublishChoices(publish: boolean): void {
+    this.querySelector<HTMLDialogElement>(".publish-choices-dialog")?.close?.();
+    this.publishChoicesOpen = false;
+    this.resolvePublishChoices?.(
+      publish ? [...this.selectedPublishIds] : undefined,
+    );
+    this.resolvePublishChoices = undefined;
+    if (!publish)
+      void this.updateComplete.then(() =>
+        this.querySelector<HTMLButtonElement>(".save-main")?.focus(),
+      );
+  }
+
+  /** Render a checkbox and its nested publisher choices */
+  private renderPublishChoice(node: PublishChoiceNode): TemplateResult {
+    const selected = node.ids.filter((id) =>
+      this.selectedPublishIds.has(id),
+    ).length;
+    return html`<li>
+      <label>
+        <input
+          type="checkbox"
+          .checked=${selected === node.ids.length}
+          .indeterminate=${selected > 0 && selected < node.ids.length}
+          @change=${(event: Event) => {
+            const checked = (event.currentTarget as HTMLInputElement).checked;
+            const ids = new Set(this.selectedPublishIds);
+            node.ids.forEach((id) => (checked ? ids.add(id) : ids.delete(id)));
+            this.selectedPublishIds = ids;
+          }}
+        />
+        ${node.label}
+      </label>
+      ${
+        node.children
+          ? html`<ul>
+              ${node.children.map((child) => this.renderPublishChoice(child))}
+            </ul>`
+          : nothing
+      }
+    </li>`;
   }
 
   /** Add a server progress event and keep the log following new entries unless the user scrolled away */
@@ -1066,6 +1188,29 @@ export class EdahaArticle extends LitElement {
       }),
     );
     if (publish) {
+      const choices = await this.run(() => this.api.publishChoices());
+      if (!choices) return false;
+      const ids = choices.flatMap((output) =>
+        output.targets.flatMap((target) =>
+          target.services.map((service) => service.id),
+        ),
+      );
+      if (!ids.length) {
+        this.error = "No publish targets are configured";
+        showToast(this, { kind: "error", message: this.error });
+        return false;
+      }
+      let selected = ids;
+      if (ids.length > 1) {
+        this.publishChoiceNodes = publishChoiceTree(choices);
+        this.selectedPublishIds = new Set(ids);
+        this.publishChoicesOpen = true;
+        const result = await new Promise<string[] | undefined>((resolve) => {
+          this.resolvePublishChoices = resolve;
+        });
+        if (!result) return true;
+        selected = result;
+      }
       this.publishProgressEvents = [];
       this.publishProgressComplete = false;
       this.publishProgressLogFollowing = true;
@@ -1077,6 +1222,7 @@ export class EdahaArticle extends LitElement {
             kind: "save",
             type: location.type,
             article: location.slug,
+            services: selected,
           },
           this.receivePublishProgress,
         ),
@@ -2042,6 +2188,42 @@ export class EdahaArticle extends LitElement {
         </aside>
       </form>
       <!-- Outside the form, as they have their own -->
+      ${
+        this.publishChoicesOpen
+          ? html`<dialog
+              class="dialog publish-choices-dialog"
+              aria-labelledby="publish-choices-title"
+              @cancel=${(event: Event) => {
+                event.preventDefault();
+                this.finishPublishChoices(false);
+              }}
+            >
+              <h2 id="publish-choices-title" tabindex="-1">
+                Choose publishing targets
+              </h2>
+              <ul class="publish-choices">
+                ${this.publishChoiceNodes.map((node) => this.renderPublishChoice(node))}
+              </ul>
+              <div class="dialog-actions">
+                <button
+                  type="button"
+                  class="btn"
+                  ?disabled=${this.selectedPublishIds.size === 0}
+                  @click=${() => this.finishPublishChoices(true)}
+                >
+                  Publish
+                </button>
+                <button
+                  type="button"
+                  class="btn"
+                  @click=${() => this.finishPublishChoices(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </dialog>`
+          : nothing
+      }
       ${
         this.publishProgressOpen
           ? html`<dialog

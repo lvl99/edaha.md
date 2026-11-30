@@ -448,11 +448,15 @@ const parsePublish = (value: unknown): PublishConfig => {
           `"publish" output keys must be lowercase kebab-case, got "${output}"`,
         );
       const targets = asMap(rawTargets, `"publish.${output}"`);
+      const direct = typeof targets.plugin === "string";
+      const entries: [string, unknown][] = direct
+        ? [["", targets]]
+        : Object.entries(targets);
       return [
         output,
         Object.fromEntries(
-          Object.entries(targets).map(([target, rawConfig]) => {
-            if (!isSlug(target))
+          entries.map(([target, rawConfig]) => {
+            if (!direct && !isSlug(target))
               throw new Error(
                 `"publish.${output}" target keys must be lowercase kebab-case, got "${target}"`,
               );
@@ -464,9 +468,12 @@ const parsePublish = (value: unknown): PublishConfig => {
             return [
               target,
               services.map((service, index) => {
+                const path = target
+                  ? `publish.${output}.${target}`
+                  : `publish.${output}`;
                 const field = Array.isArray(rawConfig)
-                  ? `"publish.${output}.${target}[${index}]"`
-                  : `"publish.${output}.${target}"`;
+                  ? `"${path}[${index}]"`
+                  : `"${path}"`;
                 const targetConfig = asMap(service, field);
                 if (
                   typeof targetConfig.plugin !== "string" ||
@@ -474,6 +481,14 @@ const parsePublish = (value: unknown): PublishConfig => {
                 )
                   throw new Error(
                     `${field.slice(0, -1)}.plugin" must be a non-empty plugin name`,
+                  );
+                if (
+                  targetConfig.name !== undefined &&
+                  (typeof targetConfig.name !== "string" ||
+                    !targetConfig.name.trim())
+                )
+                  throw new Error(
+                    `${field.slice(0, -1)}.name" must be a non-empty string`,
                   );
                 return targetConfig;
               }),
@@ -599,7 +614,7 @@ const validateConfig = (data: unknown): EdahaConfig => {
           validatePublisherConfig(plugin, service);
         } catch (error) {
           throw new Error(
-            `publish.${output}.${target}[${index}]: ${(error as Error).message}`,
+            `publish.${output}${target ? `.${target}` : ""}[${index}]: ${(error as Error).message}`,
             { cause: error },
           );
         }

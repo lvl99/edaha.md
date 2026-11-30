@@ -68,6 +68,17 @@ const fakeApi = () =>
       slug: data.slug,
     })),
     remove: vi.fn(async () => undefined),
+    publishChoices: vi.fn(async () => [
+      {
+        key: "production",
+        targets: [
+          {
+            key: "deploy",
+            services: [{ id: "default", plugin: "@example/publisher" }],
+          },
+        ],
+      },
+    ]),
     publish: vi.fn(async () => ({
       status: "completed",
       runs: [],
@@ -108,6 +119,7 @@ const fakeApi = () =>
       | "save"
       | "remove"
       | "publish"
+      | "publishChoices"
       | "upload"
       | "templates"
       | "toMarkdown"
@@ -1512,9 +1524,226 @@ describe("edaha-article changes", () => {
         kind: "save",
         type: "article",
         article: "hello",
+        services: ["default"],
       },
       expect.any(Function),
     );
+  });
+
+  it("allows selecting named publishers and synchronizes parent checkboxes", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          {
+            key: "",
+            services: [
+              { id: "dev", plugin: "@example/sftp", name: "Development" },
+            ],
+          },
+        ],
+      },
+      {
+        key: "staging",
+        targets: [
+          {
+            key: "testing",
+            services: [
+              { id: "stage", plugin: "@example/sftp", name: "Staging" },
+            ],
+          },
+        ],
+      },
+      {
+        key: "production",
+        targets: [
+          {
+            key: "testing",
+            services: [
+              {
+                id: "test",
+                plugin: "@example/github",
+                name: "Testing (gh-pages)",
+              },
+            ],
+          },
+          {
+            key: "deploy",
+            services: [
+              { id: "ftp", plugin: "@example/ftp", name: "Production (ftp)" },
+              {
+                id: "sftp",
+                plugin: "@example/sftp",
+                name: "Production (sftp)",
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    const labels = [...dialog.querySelectorAll("label")].map((label) =>
+      label.textContent?.trim(),
+    );
+    expect(labels).toEqual([
+      "Development",
+      "Staging",
+      "production",
+      "Testing (gh-pages)",
+      "deploy",
+      "Production (ftp)",
+      "Production (sftp)",
+    ]);
+    const boxes = [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(boxes.every((box) => box.checked)).toBe(true);
+    boxes[5]!.click();
+    await settle(element);
+    expect(boxes[2]!.indeterminate).toBe(true);
+    expect(boxes[4]!.indeterminate).toBe(true);
+    button(dialog, "Publish").click();
+    await saving;
+    expect(api.publish).toHaveBeenCalledWith(
+      {
+        kind: "save",
+        type: "article",
+        article: "hello",
+        services: ["dev", "stage", "test", "sftp"],
+      },
+      expect.any(Function),
+    );
+  });
+
+  it("shows a choice for multiple services on one target and supports cancellation", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "production",
+        targets: [
+          {
+            key: "deploy",
+            services: [
+              { id: "one", plugin: "@example/ftp" },
+              { id: "two", plugin: "@example/sftp" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    expect(
+      [...dialog.querySelectorAll("label")].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).toEqual(["production.deploy", "@example/ftp", "@example/sftp"]);
+    const parent = find<HTMLInputElement>(dialog, 'input[type="checkbox"]');
+    parent.click();
+    await settle(element);
+    expect(button(dialog, "Publish").disabled).toBe(true);
+    button(dialog, "Cancel").click();
+    expect(await saving).toBe(true);
+    expect(api.save).toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it("uses output, target and package names for unnamed services", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          { key: "", services: [{ id: "dev", plugin: "@example/sftp" }] },
+        ],
+      },
+      {
+        key: "staging",
+        targets: [
+          {
+            key: "testing",
+            services: [{ id: "stage", plugin: "@example/sftp" }],
+          },
+        ],
+      },
+      {
+        key: "production",
+        targets: [
+          {
+            key: "testing",
+            services: [{ id: "test", plugin: "@example/github" }],
+          },
+          {
+            key: "deploy",
+            services: [
+              { id: "ftp", plugin: "@example/ftp" },
+              { id: "sftp", plugin: "@example/sftp" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    expect(
+      [...dialog.querySelectorAll("label")].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).toEqual([
+      "development",
+      "staging.testing",
+      "production",
+      "testing (@example/github)",
+      "deploy",
+      "@example/ftp",
+      "@example/sftp",
+    ]);
+    const boxes = [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    boxes[2]?.click();
+    await settle(element);
+    expect(boxes.slice(2).every((box) => !box.checked)).toBe(true);
+    boxes[2]?.click();
+    await settle(element);
+    expect(boxes.slice(2).every((box) => box.checked)).toBe(true);
+    button(dialog, "Cancel").click();
+    await saving;
+  });
+
+  it("publishes a single configured service without a selection dialog", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          { key: "", services: [{ id: "only", plugin: "@example/sftp" }] },
+        ],
+      },
+    ]);
+    expect(await element.save(true)).toBe(true);
+    expect(element.querySelector(".publish-choices-dialog")).toBeNull();
+    expect(api.publish).toHaveBeenCalledWith(
+      { kind: "save", type: "article", article: "hello", services: ["only"] },
+      expect.any(Function),
+    );
+  });
+
+  it("reports when no publisher is configured without starting a publish", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([]);
+    expect(await element.save(true)).toBe(false);
+    expect(api.save).toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(toasts.at(-1)).toEqual({
+      kind: "error",
+      message: "No publish targets are configured",
+    });
   });
 
   it("should show streamed build and publishing progress in a dialog", async () => {

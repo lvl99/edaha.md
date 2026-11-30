@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { createHmac, randomBytes } from "node:crypto";
 import { isSafeSharedPath, SHARED_FILES_TYPE } from "../sharedFiles/index.ts";
 import mime from "mime-types";
 import {
@@ -46,6 +47,7 @@ import type {
   MetadataValidation,
   PublishProgressEvent,
   PublishResult,
+  PublishOutputChoice,
 } from "../types/index.ts";
 
 /** Read search parameters as text or numbers, undefined when empty or not a number */
@@ -448,6 +450,38 @@ export const createEditorApp = (
   }: EditorAppOptions,
 ): Hono => {
   const app = new Hono();
+  const choiceKey = randomBytes(32);
+
+  /** Identify a service without exposing its configuration, and detect changed configurations */
+  const serviceId = (
+    output: string,
+    target: string,
+    index: number,
+    config: object,
+  ) =>
+    createHmac("sha256", choiceKey)
+      .update(JSON.stringify([output, target, index, config]))
+      .digest("hex");
+
+  /** Build a browser-safe list of publisher choices */
+  const publishChoices = (
+    publish: Awaited<ReturnType<ArticleStore["publishing"]>>["publish"],
+  ): PublishOutputChoice[] =>
+    Object.entries(publish)
+      .map(([key, targets]) => ({
+        key,
+        targets: Object.entries(targets)
+          .filter(([, services]) => services.length > 0)
+          .map(([target, services]) => ({
+            key: target,
+            services: services.map((config, index) => ({
+              id: serviceId(key, target, index, config),
+              plugin: config.plugin,
+              ...(config.name ? { name: config.name } : {}),
+            })),
+          })),
+      }))
+      .filter((output) => output.targets.length > 0);
 
   /** The embed plugins: the config file's, then the given ones */
   const plugins = async () => withPlugins(await store.plugins(), givenPlugins);
@@ -576,13 +610,40 @@ export const createEditorApp = (
   app.get("/api/types", async (c) => c.json(await store.types()));
 
   app.get("/api/site", async (c) => c.json(await store.site()));
+  app.get("/api/publish/choices", async (c) =>
+    c.json(publishChoices((await store.publishing()).publish)),
+  );
   app.post("/api/publish", async (c) => {
     const body = await c.req.json<{
       kind?: "build" | "save" | "delete";
       type?: string;
       article?: string;
       output?: string[];
+      services?: string[];
     }>();
+    const publishing = await store.publishing();
+    if (body.services !== undefined) {
+      const ids = publishChoices(publishing.publish).flatMap((output) =>
+        output.targets.flatMap((target) =>
+          target.services.map((service) => service.id),
+        ),
+      );
+      if (
+        !Array.isArray(body.services) ||
+        !body.services.length ||
+        body.services.some(
+          (id) => typeof id !== "string" || !ids.includes(id),
+        ) ||
+        new Set(body.services).size !== body.services.length
+      )
+        return c.json(
+          {
+            error:
+              "Publishing choices are invalid or have changed; select them again",
+          },
+          400,
+        );
+    }
     const encoder = new TextEncoder();
     let cancelled = false;
     const stream = new ReadableStream<Uint8Array>({
@@ -620,10 +681,9 @@ export const createEditorApp = (
               totalBytes,
               elapsedMs: Date.now() - buildStart,
             });
-            const publishing = await store.publishing();
             const outputFilters = body.output ?? [];
-            const targets = Object.entries(publishing.publish).flatMap(
-              ([output, outputTargets]) =>
+            const targets = Object.entries(publishing.publish)
+              .flatMap(([output, outputTargets]) =>
                 Object.entries(outputTargets)
                   .filter(
                     ([target]) =>
@@ -632,13 +692,18 @@ export const createEditorApp = (
                       outputFilters.includes(`${output}.${target}`),
                   )
                   .flatMap(([target, services]) =>
-                    services.map((targetConfig) => ({
+                    services.map((targetConfig, index) => ({
                       output,
                       target,
                       targetConfig,
+                      id: serviceId(output, target, index, targetConfig),
                     })),
                   ),
-            );
+              )
+              .filter(
+                ({ id }) =>
+                  body.services === undefined || body.services.includes(id),
+              );
             if (!targets.length) {
               complete({
                 status: "errored",

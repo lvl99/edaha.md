@@ -146,6 +146,38 @@ describe("parseConfig", () => {
     });
   });
 
+  it("parses direct and named publishers and rejects invalid names", () => {
+    const config = parseYaml(`${VALID}publish:
+  development:
+    plugin: "@example/sftp"
+    name: Development
+  staging:
+    testing:
+      plugin: "@example/sftp"
+      name: Staging
+  production:
+    deploy:
+      - plugin: "@example/ftp"
+        name: "Production (ftp)"
+      - plugin: "@example/sftp"
+`);
+    expect(config.publish).toEqual({
+      development: { "": [{ plugin: "@example/sftp", name: "Development" }] },
+      staging: { testing: [{ plugin: "@example/sftp", name: "Staging" }] },
+      production: {
+        deploy: [
+          { plugin: "@example/ftp", name: "Production (ftp)" },
+          { plugin: "@example/sftp" },
+        ],
+      },
+    });
+    expect(() =>
+      parseYaml(
+        `${VALID}publish:\n  development:\n    plugin: x\n    name: ''\n`,
+      ),
+    ).toThrow('"publish.development.name" must be a non-empty string');
+  });
+
   it("rejects a sensitive publisher literal while reading configuration", () => {
     const plugin = {
       name: "Test",

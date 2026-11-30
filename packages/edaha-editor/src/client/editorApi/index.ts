@@ -23,6 +23,7 @@ import type {
   UploadResult,
   PublishProgressEvent,
   PublishResult,
+  PublishOutputChoice,
 } from "../../server/types/index.ts";
 import { isShared, sharedFilePath } from "../../server/types/index.ts";
 
@@ -308,6 +309,11 @@ export class EditorApi {
     return this.request(`/api/articles/${type}/${slug}`, { method: "DELETE" });
   }
 
+  /** Get publisher choices without backend configuration or credentials */
+  publishChoices(): Promise<PublishOutputChoice[]> {
+    return this.request("/api/publish/choices");
+  }
+
   /** Publish through the editor server's configured backend publisher plugins */
   async publish(
     options: {
@@ -315,6 +321,7 @@ export class EditorApi {
       type?: string;
       article?: string;
       output?: string[];
+      services?: string[];
     } = {},
     onProgress?: (event: PublishProgressEvent) => void,
   ): Promise<PublishResult> {

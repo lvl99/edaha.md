@@ -103,6 +103,87 @@ const ARTICLE = {
 };
 
 describe("createEditorApp", () => {
+  it("exposes only safe choices and publishes only the selected service", async () => {
+    const { app, dir, store } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const item = vi.fn(async (_item, context) => {
+      expect(context.config.path).toBe("second");
+    });
+    const publish = {
+      production: {
+        testing: [
+          {
+            plugin: "@example/test",
+            name: "First",
+            path: "first",
+            password: { env: "PRIVATE_NAME" },
+          },
+          { plugin: "@example/test", name: "Second", path: "second" },
+        ],
+      },
+    };
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers: [
+        {
+          name: "Test",
+          packageName: "@example/test",
+          options: {},
+          publish: { item },
+        },
+      ],
+      publish,
+    });
+    const response = await app.request("/api/publish/choices");
+    const text = await response.text();
+    expect(text).not.toContain("PRIVATE_NAME");
+    expect(text).not.toContain("password");
+    expect(text).not.toContain('"path"');
+    const choices = JSON.parse(text);
+    const services = choices[0].targets[0].services;
+    expect(services.map((service: { name: string }) => service.name)).toEqual([
+      "First",
+      "Second",
+    ]);
+    expect(services[0].id).not.toBe(services[1].id);
+    const result = await app.request(
+      "/api/publish",
+      json("POST", { services: [services[1].id] }),
+    );
+    const events = (await result.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1).result.status).toBe("completed");
+    expect(item).toHaveBeenCalled();
+    expect(
+      events.filter((event) => event.type === "publish-start"),
+    ).toHaveLength(1);
+
+    expect(
+      (await app.request("/api/publish", json("POST", { services: [] })))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          "/api/publish",
+          json("POST", { services: [services[1].id, services[1].id] }),
+        )
+      ).status,
+    ).toBe(400);
+    publish.production.testing[1]!.path = "changed";
+    expect(
+      (
+        await app.request(
+          "/api/publish",
+          json("POST", { services: [services[1].id] }),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
   it("publishes every service in a selected target and reports progress per service", async () => {
     const { app, dir, store } = await setup();
     const configPath = join(dir, "edahaconfig.yml");

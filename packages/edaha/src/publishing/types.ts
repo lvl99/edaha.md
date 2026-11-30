@@ -81,10 +81,11 @@ export interface PublishRunContext {
 /** One configured publisher target */
 export interface PublishOutputTargetConfig {
   plugin: string;
+  name?: string;
   [key: string]: unknown;
 }
 
-/** Configured publisher services, grouped by output and target key */
+/** Configured publisher services, grouped by output and target key (empty for a direct output) */
 export type PublishConfig = Record<
   string,
   Record<string, PublishOutputTargetConfig[]>

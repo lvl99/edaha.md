@@ -298,6 +298,22 @@ publish:
           env: "EDAHA_PLUGIN_GITHUB_PAGES_TOKEN"
 ```
 
+For an output with one publisher, place its `plugin` and options directly under the output instead of adding a target:
+
+```yaml
+publish:
+  development:
+    plugin: "@lvl99dotcom/edaha-plugin-sftp"
+    name: "Development"
+    serverUrl: "sftp.example.com"
+    username: "deploy"
+    password:
+      env: "EDAHA_SFTP_PASSWORD"
+    path: "/srv/www"
+```
+
+An optional `name` on any publisher configuration labels that service in the editor's publishing selector. Without it, the editor uses the output and target keys and, where needed, the plugin package name. The CLI's `--output` continues to use the output or `output.target` keys, not these names.
+
 Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use `env` references or local private-key paths; editor-native secure secret storage is not implemented yet.
 
 Publisher options marked `$edahaField.sensitive` accept only environment variables: use the field's `$edahaField.env`, or set the option to an `env` reference as shown above. Literal values and literal defaults for sensitive options are rejected.
