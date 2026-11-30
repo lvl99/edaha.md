@@ -1,6 +1,6 @@
 {
   "name": "@lvl99dotcom/edaha-plugin-sftp",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Publish edaha.md sites to SFTP servers.",
   "keywords": [
     "edaha.md",
