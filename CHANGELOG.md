@@ -2,6 +2,30 @@
 
 edaha.md follows [semantic versioning](https://semver.org).
 
+## 0.9.0 (2026-12-01)
+
+Publish websites through FTP, SFTP or GitHub Pages from the CLI or editor.
+
+### Fixed
+
+- Environment-backed editor fields are read-only and are not saved to article files.
+- Sensitive metadata and embed fields are rejected during builds, and their existing values are removed when articles are saved.
+
+### Added
+
+- Publisher plugins for FTP, SFTP and GitHub Pages, with backend-only execution and configurable outputs, targets and services.
+- `edaha publish` builds and publishes a site, with filters for article types, articles and outputs.
+- The editor can save and publish an article, select publisher services, and show build and publishing progress with a detailed log.
+- FTP and SFTP upload concurrently using separate connections; `concurrentUploads` sets the maximum, defaulting to five.
+- Publisher options marked sensitive must use environment variables, not literal values or defaults.
+- Commands and the development editor load environment variables from `.env` without overriding shell values.
+- Embed data is available to article templates, and plugins can declare their capabilities in `edahaplugin.yml`.
+- Docs: [publisher configuration](https://edaha.md/docs/03-configuration/#publish), [building and publishing](https://edaha.md/docs/08-build-and-deploy/#publishing-with-plugins), and [editor publishing](https://edaha.md/docs/09-wysiwyg-editor/#saving-resetting-and-deleting).
+
+### Changed
+
+- The editor groups Save and Save & Publish in one control and removes ellipses from Reset and Delete.
+
 ## 0.8.0 (2026-11-28)
 
 Settings field text supports Markdown and safe HTML, conditions work within lists, and the file browser gains more file operations.
