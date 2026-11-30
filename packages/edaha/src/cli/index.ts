@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { config as loadDotenv } from "dotenv";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite } from "../generator/build/index.ts";
 import {
@@ -183,6 +184,16 @@ export const runCli = async (
       : resolve(context.cwd, values.config);
 
   try {
+    if (["build", "check", "editor", "publish"].includes(command)) {
+      const envDir = configFile ? dirname(configFile) : siteDir;
+      const { error } = loadDotenv({
+        path: resolve(envDir, ".env"),
+        processEnv: context.env,
+        quiet: true,
+      });
+      if (error && (error as NodeJS.ErrnoException).code !== "ENOENT")
+        throw error;
+    }
     if (command === "build") {
       const result = await (context.build ?? buildSite)({
         siteDir,

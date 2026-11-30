@@ -90,6 +90,10 @@ edaha publish  # Build and publish through configured publisher plugins
 | `-h`, `--help`           |         | Show help                                                                            |
 | `-v`, `--version`        |         | Show the version                                                                     |
 
+### Environment variables
+
+The `edaha` commands automatically load variables from `.env` in the site folder (the folder selected by `--dir`, or the current folder by default). When you pass `--config`, edaha.md loads `.env` beside that config file instead. Variables already set in the shell take precedence. Keep secrets in `.env` out of source control.
+
 > For more information, see [Build & deploy](https://edaha.md/docs/08-build-and-deploy/) and [WYSIWYG Editor](https://edaha.md/docs/09-wysiwyg-editor/).
 
 ## Config file

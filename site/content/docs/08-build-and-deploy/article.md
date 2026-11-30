@@ -64,6 +64,12 @@ The website's address can also come from the `SITE_URL` environment variable or 
 SITE_URL=https://staging.example.com npx edaha build
 ```
 
+The `edaha` commands automatically load variables from a `.env` file in the site folder (or beside the config file when you use `--config`). Values already set in the shell take precedence. For example, put this in `.env` to set the address without adding it to the command:
+
+```dotenv
+SITE_URL=https://staging.example.com
+```
+
 ### Checking it locally
 
 The build folder is a complete website. Serve it with any static file server and open it in your browser:

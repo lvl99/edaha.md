@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { cp, mkdtemp, readdir } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -119,6 +119,31 @@ describe("runCli", () => {
       expect(await runCli(args, ctx), args.join(" ")).toBe(1);
       expect(ctx.error.mock.calls[0]?.[0]).toContain(USAGE);
     }
+  });
+
+  it("should load a site's .env for commands without overriding existing variables", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "edaha-cli-env-"));
+    const siteDir = join(cwd, "site");
+    await mkdir(siteDir);
+    await writeFile(
+      join(siteDir, ".env"),
+      "SITE_URL=https://from-file.example\n",
+    );
+
+    const fromFile = context({ cwd, env: {} });
+    expect(await runCli(["build", "--dir", "site"], fromFile)).toBe(0);
+    expect(fromFile.build).toHaveBeenCalledWith(
+      expect.objectContaining({ siteUrl: "https://from-file.example" }),
+    );
+
+    const fromEnvironment = context({
+      cwd,
+      env: { SITE_URL: "https://from-environment.example" },
+    });
+    expect(await runCli(["build", "--dir", "site"], fromEnvironment)).toBe(0);
+    expect(fromEnvironment.build).toHaveBeenCalledWith(
+      expect.objectContaining({ siteUrl: "https://from-environment.example" }),
+    );
   });
 
   it("should build the site in the current folder, with SITE_URL", async () => {
