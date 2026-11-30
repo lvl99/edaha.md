@@ -222,133 +222,122 @@ copyButton: false
   </script>
   <script src="/theme-switcher.js" defer></script>
 <script type="module">
-  await (async (
-  doc          ,
-  loadShiki                      ,
-  themes                     ,
-  icons                   ,
-)                => {
-  for (const group of doc.querySelectorAll             (
-    ".codehighlight[data-tabs]",
-  )) {
-    const blocks = [
-      ...group.querySelectorAll             (":scope > .codehighlight-block"),
-    ];
-    const tabList = doc.createElement("div");
-    tabList.className = "codehighlight-tabs";
-    tabList.setAttribute("role", "tablist");
-    tabList.setAttribute("aria-label", "Code examples");
-    const tabs = blocks.map((block) => {
-      // Blocks in tabs always have labels
-      const label = block.querySelector(".codehighlight-label")               ;
-      const tab = doc.createElement("button");
-      tab.type = "button";
-      tab.id = `${block.id}-tab`;
-      tab.className = "codehighlight-tab";
-      tab.textContent = label.textContent;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", block.id);
-      block.setAttribute("role", "tabpanel");
-      block.setAttribute("aria-labelledby", tab.id);
-      label.hidden = true;
-      tabList.append(tab);
-      return tab;
-    });
-    const select = (index        , focus         ) =>
-      tabs.forEach((tab, i) => {
-        const selected = i === index;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        (blocks[i]               ).hidden = !selected;
-        if (selected && focus) tab.focus();
-      });
-    tabList.addEventListener("click", (event) => {
-      const index = tabs.indexOf(
-        (event.target               ).closest("button")                     ,
-      );
-      if (index >= 0) select(index, false);
-    });
-    tabList.addEventListener("keydown", (event) => {
-      const index = tabs.indexOf(doc.activeElement                     );
-      const keys                         = {
-        ArrowRight: index + 1,
-        ArrowLeft: index - 1,
-        Home: 0,
-        End: tabs.length - 1,
-      };
-      const next = keys[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select((next + tabs.length) % tabs.length, true);
-    });
-    group.prepend(tabList);
-    select(0, false);
-  }
-
-  for (const block of doc.querySelectorAll             (
-    ".codehighlight[data-copy-button] .codehighlight-block",
-  )) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "codehighlight-copy";
-    // An icon button, named for screen readers and by its tooltip
-    const show = (label        , icon        ) => {
-      button.title = label;
-      button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
-    };
-    show("Copy code", icons.copy);
-    const status = doc.createElement("span");
-    status.className = "codehighlight-hidden";
-    status.setAttribute("role", "status");
-    const view = doc.defaultView          ;
-    let reset                    ;
-    button.addEventListener("click", async () => {
-      try {
-        await view.navigator.clipboard.writeText(
-          String((block.querySelector("code")               ).textContent),
-        );
-        show((status.textContent = "Copied"), icons.copied);
-      } catch {
-        show((status.textContent = "Couldn't copy"), icons.failed);
-      }
-      // Ready to copy again after a moment
-      view.clearTimeout(reset);
-      reset = view.setTimeout(() => {
-        show("Copy code", icons.copy);
-        status.textContent = "";
-      }, 2000);
-    });
-    (block.querySelector("pre")                  ).before(button, status);
-  }
-
-  const highlighted = [
-    ...doc.querySelectorAll             (
-      ".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]",
-    ),
-  ];
-  if (!highlighted.length) return;
-  let shiki       ;
-  try {
-    shiki = await loadShiki();
-  } catch {
-    return;
-  }
-  for (const block of highlighted) {
-    const pre = block.querySelector("pre")                  ;
-    try {
-      const template = doc.createElement("template");
-      template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
-        lang: block.dataset.language          ,
-        themes,
-        defaultColor: false,
-      });
-      const code = template.content.querySelector("code")               ;
-      pre.classList.add("shiki");
-      pre.replaceChildren(code);
-    } catch {
-      // Left as it is
+  await (async (doc, loadShiki, themes, icons) => {
+    for (const group of doc.querySelectorAll(".codehighlight[data-tabs]")) {
+        const blocks = [
+            ...group.querySelectorAll(":scope > .codehighlight-block"),
+        ];
+        const tabList = doc.createElement("div");
+        tabList.className = "codehighlight-tabs";
+        tabList.setAttribute("role", "tablist");
+        tabList.setAttribute("aria-label", "Code examples");
+        const tabs = blocks.map((block) => {
+            // Blocks in tabs always have labels
+            const label = block.querySelector(".codehighlight-label");
+            const tab = doc.createElement("button");
+            tab.type = "button";
+            tab.id = `${block.id}-tab`;
+            tab.className = "codehighlight-tab";
+            tab.textContent = label.textContent;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", block.id);
+            block.setAttribute("role", "tabpanel");
+            block.setAttribute("aria-labelledby", tab.id);
+            label.hidden = true;
+            tabList.append(tab);
+            return tab;
+        });
+        const select = (index, focus) => tabs.forEach((tab, i) => {
+            const selected = i === index;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            blocks[i].hidden = !selected;
+            if (selected && focus)
+                tab.focus();
+        });
+        tabList.addEventListener("click", (event) => {
+            const index = tabs.indexOf(event.target.closest("button"));
+            if (index >= 0)
+                select(index, false);
+        });
+        tabList.addEventListener("keydown", (event) => {
+            const index = tabs.indexOf(doc.activeElement);
+            const keys = {
+                ArrowRight: index + 1,
+                ArrowLeft: index - 1,
+                Home: 0,
+                End: tabs.length - 1,
+            };
+            const next = keys[event.key];
+            if (next === undefined)
+                return;
+            event.preventDefault();
+            select((next + tabs.length) % tabs.length, true);
+        });
+        group.prepend(tabList);
+        select(0, false);
     }
-  }
+    for (const block of doc.querySelectorAll(".codehighlight[data-copy-button] .codehighlight-block")) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = "codehighlight-copy";
+        // An icon button, named for screen readers and by its tooltip
+        const show = (label, icon) => {
+            button.title = label;
+            button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
+        };
+        show("Copy code", icons.copy);
+        const status = doc.createElement("span");
+        status.className = "codehighlight-hidden";
+        status.setAttribute("role", "status");
+        const view = doc.defaultView;
+        let reset;
+        button.addEventListener("click", async () => {
+            try {
+                await view.navigator.clipboard.writeText(String(block.querySelector("code").textContent));
+                show((status.textContent = "Copied"), icons.copied);
+            }
+            catch {
+                show((status.textContent = "Couldn't copy"), icons.failed);
+            }
+            // Ready to copy again after a moment
+            view.clearTimeout(reset);
+            reset = view.setTimeout(() => {
+                show("Copy code", icons.copy);
+                status.textContent = "";
+            }, 2000);
+        });
+        block.querySelector("pre").before(button, status);
+    }
+    const highlighted = [
+        ...doc.querySelectorAll(".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]"),
+    ];
+    if (!highlighted.length)
+        return;
+    let shiki;
+    try {
+        shiki = await loadShiki();
+    }
+    catch {
+        return;
+    }
+    for (const block of highlighted) {
+        const pre = block.querySelector("pre");
+        try {
+            const template = doc.createElement("template");
+            template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
+                lang: block.dataset.language,
+                themes,
+                defaultColor: false,
+            });
+            const code = template.content.querySelector("code");
+            pre.classList.add("shiki");
+            pre.replaceChildren(code);
+        }
+        catch {
+            // Left as it is
+        }
+    }
 })(document, () => import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/+esm"), {"light":"github-light","dark":"github-dark"}, {"copy":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\"><path d=\"M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z\"/></svg>","copied":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">✅</span>","failed":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">🙅</span>"});
 </script>  </body>
 </html>

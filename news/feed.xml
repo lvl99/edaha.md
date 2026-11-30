@@ -6,13 +6,41 @@
     <description>Static site generator powered by TypeScript and markdown</description>
     <language>en</language>
     <atom:link href="https://edaha.md/news/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Sun, 22 Nov 2026 19:50:15 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 28 Nov 2026 20:00:00 GMT</lastBuildDate>
     <item>
-      <title>Release v0.4.0</title>
-      <link>https://edaha.md/news/release-v0-4-0/</link>
-      <guid isPermaLink="true">https://edaha.md/news/release-v0-4-0/</guid>
-      <pubDate>Sun, 22 Nov 2026 19:50:15 GMT</pubDate>
-      <description>&lt;p&gt;edaha.md v0.4.0 has been released! There is also work in parallel on some future delights that will hopefully make maintaining a website very easy, especially for non-technical people. Added The…&lt;/p&gt;</description>
+      <title>Release v0.8.0</title>
+      <link>https://edaha.md/news/release-v0-8-0/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-8-0/</guid>
+      <pubDate>Sat, 28 Nov 2026 20:00:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.8.0 adds Markdown and safe HTML to settings fields, conditions within lists, and new file browser operations. Fixed Required fields hidden inside lists no longer produce validation errors,…&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Release v0.7.1</title>
+      <link>https://edaha.md/news/release-v0-7-1/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-7-1/</guid>
+      <pubDate>Wed, 25 Nov 2026 17:00:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.7.1 has been released, with everything from v0.7.0: edaha check to find template problems before building, links to each page’s other outputs and feeds, and a round of editor improvements.…&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Release v0.6.0</title>
+      <link>https://edaha.md/news/release-v0-6-0/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-6-0/</guid>
+      <pubDate>Tue, 24 Nov 2026 17:00:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.6.0 has been released, with a shared files folder that any article can use, and an editor that moves files and resolves name clashes! Added The shared files folder ( files/ ) holds files…&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Release v0.5.0</title>
+      <link>https://edaha.md/news/release-v0-5-0/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-5-0/</guid>
+      <pubDate>Mon, 23 Nov 2026 21:47:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.5.0 has been released, with templates that can output any type of file, and an editor that fits better in other apps’ pages! Added Templates can output any type of file, named by an…&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Release v0.4.2</title>
+      <link>https://edaha.md/news/release-v0-4-2/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-4-2/</guid>
+      <pubDate>Mon, 23 Nov 2026 01:01:55 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.4.2 has been released, with everything from v0.4.0 and v0.4.1, and some additions for apps that manage sites’ settings and themes! There is also work in parallel on some future delights…&lt;/p&gt;</description>
     </item>
     <item>
       <title>Release v0.3.0</title>

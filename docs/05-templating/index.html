@@ -80,13 +80,13 @@
 <ul>
 <li>each article with its type’s <code>single</code> template (or the one its <code>template</code> setting names);</li>
 <li>each page of each list with its type’s <code>list</code> template;</li>
-<li>each RSS feed with <code>layouts/rssfeed.njk</code>.</li>
+<li>each RSS feed with <code>layouts/rssfeed.xml.njk</code>.</li>
 </ul>
 <p>Templates are looked for in your site’s templates folder first (<code>templates/</code>, or the <a href="/docs/03-configuration/#templatesdir"><code>templatesDir</code></a> setting), then in the default theme’s. So to change one, copy it from the theme into your <code>templates/</code> folder at the same path and edit it. The theme is the <code>@lvl99dotcom/edaha-theme-default</code> package, installed with edaha.md; its files are in its <code>templates/</code> folder (e.g. <code>node_modules/@lvl99dotcom/edaha-theme-default/templates/</code>):</p>
 <pre><code>templates/
   layouts/
     html.njk          # The HTML page every other template extends
-    rssfeed.njk       # RSS feeds
+    rssfeed.xml.njk   # RSS feeds
   article/
     single.njk        # An article's page
     list.njk          # A list's pages
@@ -94,6 +94,45 @@
     single.njk        # Pages: a &quot;last updated&quot; date, without author or tags
     home.njk          # The home page
 </code></pre>
+<h2 id="output-file-types">Output file types</h2>
+<p>A template’s file name can say what type of file it outputs, with an extension before <code>.njk</code>: <code>single.json.njk</code> outputs JSON, and <code>rssfeed.xml.njk</code> XML. Templates without one output HTML (<code>single.njk</code>), apart from the feed’s (<code>rssfeed.njk</code> outputs XML). The extension can be any letters and numbers.</p>
+<p>Every template of a name is rendered, each to its own file. So with <code>article/single.njk</code> and <code>article/single.json.njk</code>, each article gets its page and a JSON version:</p>
+<table>
+<thead>
+<tr>
+<th>Template</th>
+<th>Outputs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>article/single.njk</code></td>
+<td><code>news/hello/index.html</code> (the article’s page)</td>
+</tr>
+<tr>
+<td><code>article/single.json.njk</code></td>
+<td><code>news/hello/index.json</code></td>
+</tr>
+<tr>
+<td><code>article/list.json.njk</code></td>
+<td><code>news/index.json</code>, <code>news/2.json</code>, … (each list page)</td>
+</tr>
+<tr>
+<td><code>layouts/rssfeed.json.njk</code></td>
+<td><code>news/feed.json</code> (each list’s feed, beside <code>feed.xml</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>An article’s <code>template</code> setting names the template without extensions (e.g. <code>home</code> for <code>page/home.njk</code> and <code>page/home.json.njk</code>). A list’s <code>feedUrl</code> links to its XML feed, or its only feed if it has no XML one; <code>list.feeds</code> lists them all. An article’s other outputs are in <code>article.alternates</code>, and a list page’s in <code>list.alternates</code> (see <a href="#template-data">Template data</a>). The default theme links to them all from each page’s <code>&lt;head&gt;</code> with <code>&lt;link rel=&quot;alternate&quot;&gt;</code>.</p>
+<p>Your own template overrides the theme’s that outputs the same type of file, whatever its name: a site’s <code>layouts/rssfeed.njk</code> replaces the theme’s <code>layouts/rssfeed.xml.njk</code>. Two templates in one folder can’t output the same type of file (e.g. <code>single.njk</code> and <code>single.html.njk</code>): the build stops and names them.</p>
+<p>Templates that output HTML, HTM, XHTML, XML, SVG, RSS or Atom escape values for HTML unless you mark them <code>safe</code>. Templates that output anything else, such as JSON or text, write values as they are, so <code>{{ article.title | json }}</code> writes a JSON string. A template that includes or imports another (e.g. a partial) decides for both. For example, <code>article/single.json.njk</code>:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-1-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{</span>
+<span class="line">  &quot;title&quot;: {{ article.title | json }},</span>
+<span class="line">  &quot;url&quot;: {{ article.url | absoluteUrl(site.url) | json }},</span>
+<span class="line">  &quot;date&quot;: {{ article.date | json }},</span>
+<span class="line">  &quot;body&quot;: {{ article.bodyHtml | json }}</span>
+<span class="line">}</span></code></pre></div></div></div></div>
+<p><a href="/docs/07-embeds/">Embeds</a> in a JSON file’s values are written as JSON text, so the JSON stays valid.</p>
 <p>Your site’s static files folder (<code>static/</code>, or <a href="/docs/03-configuration/#staticdir"><code>staticDir</code></a>) works the same way: its files are copied to the website’s root over the theme’s, so a <code>static/site.css</code> replaces the theme’s stylesheet.</p>
 <h2 id="using-another-theme">Using another theme</h2>
 <p>The <a href="/docs/03-configuration/#theme"><code>theme</code></a> setting uses another theme instead of the default one: a folder, or an installed theme package. Your own templates and static files still override its files one by one, and <code>@theme/</code> (see below) loads its files.</p>
@@ -101,11 +140,11 @@
 </code></pre>
 <p>A theme is a folder with:</p>
 <ul>
-<li><code>templates/</code>: its templates. It needs <code>layouts/html.njk</code>, <code>layouts/rssfeed.njk</code>, <code>article/single.njk</code> and <code>article/list.njk</code>, unless your site has them.</li>
+<li><code>templates/</code>: its templates. It needs <code>layouts/html.njk</code>, <code>layouts/rssfeed.njk</code>, <code>article/single.njk</code> and <code>article/list.njk</code> (the last three with any <a href="#output-file-types">output extension</a>, e.g. <code>layouts/rssfeed.xml.njk</code>), unless your site has them.</li>
 <li><code>static/</code>: files copied to the website’s root.</li>
 <li><code>edahatheme.yml</code> (optional): its name, description, version and authors.</li>
 </ul>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-1-1" data-language="yaml"><div class="codehighlight-code"><pre tabindex="0"><code class="language-yaml"><span class="line"># edahatheme.yml</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-2-1" data-language="yaml"><div class="codehighlight-code"><pre tabindex="0"><code class="language-yaml"><span class="line"># edahatheme.yml</span>
 <span class="line">name: My theme</span>
 <span class="line">description: A theme for my blog</span>
 <span class="line">version: 1.0.0</span>
@@ -145,19 +184,20 @@
 </tr>
 </tbody>
 </table>
-<p>A theme that is a package (it has a <code>package.json</code>) takes its name, description, version and authors from its <code>package.json</code> instead. Installed packages shouldn’t be edited: to change one, copy its folder, delete the copy’s <code>package.json</code> and give it an <code>edahatheme.yml</code>.</p>
+<p>A theme that is a package (it has a <code>package.json</code>) can have an <code>edahatheme.yml</code> too, e.g. for a shorter name than its package’s: the settings it leaves out come from its <code>package.json</code> (<code>name</code>, <code>description</code>, <code>version</code>, and <code>author</code> and <code>contributors</code>). Without one, they all come from its <code>package.json</code>. The default theme’s <code>edahatheme.yml</code> names it “edaha.md”. Installed packages shouldn’t be edited: to change one, copy its folder and delete the copy’s <code>package.json</code> (keeping or adding an <code>edahatheme.yml</code>).</p>
 <p>The easiest way to start a theme is to copy the default theme’s <code>templates/</code> and <code>static/</code> folders.</p>
 <h2 id="building-on-the-themes-templates">Building on the theme’s templates</h2>
 <p>A template can extend, include or import any other by its name, e.g. <code>{% extends &quot;article/single.njk&quot; %}</code>. Names are looked for in your templates folder first, then in the theme’s, so this gets the theme’s file as long as you haven’t overridden it.</p>
 <p>To build on the theme’s version of a template you <strong>have</strong> overridden, start its name with <code>@theme/</code>. It always loads the theme’s file. For example, a <code>templates/article/single.njk</code> that adds to the theme’s sidebar instead of replacing the whole page:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-2-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;@theme/article/single.njk&quot; %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-3-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;@theme/article/single.njk&quot; %}</span>
 <span class="line"></span>
 <span class="line">{% block aside %}</span>
 <span class="line">&lt;p&gt;Thanks for reading!&lt;/p&gt;</span>
 <span class="line">{{ super() }}</span>
 <span class="line">{% endblock %}</span></code></pre></div></div></div></div>
 <p><code>{{ super() }}</code> outputs the theme’s own content for that block. <code>@theme/</code> works the same in <code>include</code> and <code>import</code>.</p>
-<p>Relative paths such as <code>../theme/article/single.njk</code> don’t work: they’re looked for inside your templates folder, and the theme’s folder can be anywhere (e.g. in <code>node_modules</code>).</p>
+<p>A name can leave out the template’s output extension: it loads the template that outputs the same type of file, HTML unless it is the feed’s (<code>layouts/rssfeed.njk</code> outputs XML). So <code>{% extends &quot;@theme/layouts/rssfeed.njk&quot; %}</code> loads the theme’s <code>layouts/rssfeed.xml.njk</code>, and <code>article/single.njk</code> loads your <code>article/single.html.njk</code> if you have one.</p>
+<p>Names starting with <code>./</code> or <code>../</code> are relative to the template that names them, e.g. <code>{% include &quot;./note.njk&quot; %}</code> in <code>partials/aside.njk</code> loads <code>partials/note.njk</code>. They’re then looked for like any other name: in your templates folder first, then the theme’s. They can’t reach outside the templates folders, so <code>../theme/article/single.njk</code> doesn’t load the theme’s file: use <code>@theme/</code> for that.</p>
 <h2 id="templates-for-article-types">Templates for article types</h2>
 <p>The templates in <code>templates/article/</code> are the defaults for every article type. A folder named after a type overrides them for that type:</p>
 <pre><code>templates/
@@ -181,12 +221,14 @@
 <li><code>site.baseUrl</code>: the path of <code>site.url</code>, e.g. <code>/my-site</code> for <code>https://example.github.io/my-site</code>, or nothing for a website at its domain’s root. Every URL in the template data already starts with it. Use it for links you write yourself, such as static files: <code>{{ site.baseUrl }}/base.css</code>.</li>
 <li><code>site.path</code>: the URL of the website’s home page, e.g. <code>/</code> (or <code>/docs/</code> with the <code>path</code> setting <code>docs</code>), after <code>site.baseUrl</code>.</li>
 <li><code>site.types</code>: each article type’s settings (<code>labelSingle</code>, <code>labelPlural</code>, <code>path</code>, <code>generate</code>) and <code>url</code>.</li>
+<li><code>site.files</code>: where the <a href="/docs/03-configuration/#files">shared files folder</a>’s files are: <code>path</code> is their website path, e.g. <code>/files/</code> (after <code>site.baseUrl</code>), and <code>url</code> is what to put before a shared file’s name, e.g. <code>{{ site.files.url }}logo.png</code>: the config’s <code>files.url</code> when they’re hosted elsewhere, otherwise <code>path</code>.</li>
 <li><code>type</code>: the page’s article type, e.g. <code>news</code>: the article’s, or the list’s.</li>
 <li><code>isArticle</code>: <code>true</code> on an article’s page (index articles and the editor’s previews included).</li>
 <li><code>isList</code>: <code>true</code> on a list’s pages and its RSS feed.</li>
 </ul>
+<p>Other outputs of a page (see <a href="#output-file-types">output file types</a>) are given as lists of <code>extension</code>, <code>type</code> (its MIME type, e.g. <code>application/json</code>) and <code>url</code>.</p>
 <p>These make it easy to show something on some pages only, e.g. in your <code>layouts/html.njk</code>:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-3-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% if type == &quot;page&quot; and isArticle %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% if type == &quot;page&quot; and isArticle %}</span>
 <span class="line">&lt;p&gt;Last updated {{ article.date | date }}&lt;/p&gt;</span>
 <span class="line">{% endif %}</span></code></pre></div></div></div></div>
 <p>Article pages also get <code>article</code>:</p>
@@ -242,6 +284,10 @@
 <td><code>article.meta</code></td>
 <td>The article’s <a href="/docs/03-configuration/#metadata">custom settings</a> by key, e.g. <code>article.meta.featured</code>: the valid values of those its type uses, with file fields’ names as their URLs.</td>
 </tr>
+<tr>
+<td><code>article.alternates</code></td>
+<td>The page’s other outputs than HTML, e.g. <code>/news/hello-world/index.json</code> from an <code>article/single.json.njk</code>. Empty in the editor’s previews.</td>
+</tr>
 </tbody>
 </table>
 <p>List pages (and <a href="/docs/06-lists/#index-articles">index articles</a>) get <code>list</code>:</p>
@@ -270,6 +316,14 @@
 <td>The list’s first page, its RSS feed, and whether it has one.</td>
 </tr>
 <tr>
+<td><code>list.feeds</code></td>
+<td>Each of the list’s feeds, e.g. <code>feed.xml</code> (<code>application/rss+xml</code>) and <code>feed.json</code>.</td>
+</tr>
+<tr>
+<td><code>list.alternates</code></td>
+<td>This page’s other outputs than HTML, e.g. <code>/news/2.json</code> from an <code>article/list.json.njk</code>.</td>
+</tr>
+<tr>
 <td><code>list.articles</code></td>
 <td>The articles on this page, newest first.</td>
 </tr>
@@ -279,8 +333,8 @@
 </tr>
 </tbody>
 </table>
-<p>HTML values such as <code>bodyHtml</code> must be output with the <code>safe</code> filter, as Nunjucks escapes everything else:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{{ article.bodyHtml | safe }}</span></code></pre></div></div></div></div>
+<p>In templates that output HTML or XML, HTML values such as <code>bodyHtml</code> must be output with the <code>safe</code> filter, as everything else is escaped:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{{ article.bodyHtml | safe }}</span></code></pre></div></div></div></div>
 <h2 id="filters">Filters</h2>
 <p>As well as Nunjucks’ own filters, templates have:</p>
 <table>
@@ -314,12 +368,12 @@
 </tr>
 <tr>
 <td><code>json</code></td>
-<td><code>{{ article.tags | json | safe }}</code></td>
+<td><code>{{ article.tags | json }}</code></td>
 <td><code>[{&quot;name&quot;:&quot;News&quot;,&quot;url&quot;:&quot;/tags/news/&quot;}]</code></td>
 </tr>
 <tr>
 <td><code>json(true)</code></td>
-<td><code>{{ article.tags | json(true) | safe }}</code></td>
+<td><code>{{ article.tags | json(true) }}</code></td>
 <td>The same JSON, indented by 2 spaces</td>
 </tr>
 <tr>
@@ -339,17 +393,35 @@
 </tr>
 </tbody>
 </table>
+<p>In templates that output HTML or XML, add <code>| safe</code> after <code>json</code> to write it as it is, e.g. in a <code>&lt;script type=&quot;application/ld+json&quot;&gt;</code>.</p>
 <h2 id="embed-tags">Embed tags</h2>
 <p>Some <a href="/docs/07-embeds/">embeds</a> need a stylesheet or a script on the pages that use them, e.g. to draw diagrams. Two tags output them, once per page:</p>
 <ul>
 <li><code>{% embedHead %}</code>: before <code>&lt;/head&gt;</code>.</li>
 <li><code>{% embedFoot %}</code>: before <code>&lt;/body&gt;</code>.</li>
 </ul>
-<p>They output nothing on pages without such embeds, and on feeds. The default theme’s <code>layouts/html.njk</code> has both, so you only need them in a layout of your own that doesn’t extend it. <code>{% embedRenderHead() %}</code> and <code>{% embedRenderFoot() %}</code> work too.</p>
+<p>They output nothing on pages without such embeds, and in files that aren’t HTML, such as feeds and JSON. The default theme’s <code>layouts/html.njk</code> has both, so you only need them in a layout of your own that doesn’t extend it. <code>{% embedRenderHead() %}</code> and <code>{% embedRenderFoot() %}</code> work too.</p>
+<h2 id="checking-templates">Checking templates</h2>
+<p><code>edaha check</code> reads every template in your templates folder and the theme’s without building, and lists each problem by file, line and column:</p>
+<pre><code class="language-sh">npx edaha check
+</code></pre>
+<pre><code>templates/article/single.njk:12:23 Unknown filter &quot;dat&quot;
+templates/layouts/html.njk:4:3 unknown block tag: endfo
+templates/news/list.njk:1:4 Template &quot;layouts/page.njk&quot; not found
+Found 3 problems in the templates
+</code></pre>
+<p>It finds syntax mistakes and unknown tags, unknown filters, templates named in <code>extends</code>, <code>include</code> and <code>import</code> that don’t exist, missing required templates, and two templates in one folder that output the same type of file. It exits with code 1 when there are problems, so it can run before a build, e.g. in CI. It takes the same <code>--config</code> and <code>--dir</code> options as <code>edaha build</code>.</p>
+<p>Some mistakes only show when a page is rendered, such as calling something that isn’t a function, or a template named in a variable that doesn’t exist. Add <code>--render</code> to also render every page as the build would, without writing anything. Each problem is listed once, in the template it is in (e.g. an included partial), with the first page it was found on:</p>
+<pre><code class="language-sh">npx edaha check --render
+</code></pre>
+<pre><code>templates/partials/byline.njk:3:15 Unable to call `formatName`, which is undefined or falsey (on /news/hello/ and 11 other pages)
+Found 1 problem in the templates
+</code></pre>
+<p>Pages are only rendered once the templates have no problems of the first kind. A misspelt variable (e.g. <code>{{ artcle.title }}</code>) isn’t a problem to Nunjucks, which writes nothing for it, so it isn’t found. <code>--render</code> takes <code>--site-url</code> too, like <code>edaha build</code>.</p>
 <h2 id="examples">Examples</h2>
 <h3 id="change-the-page-layout">Change the page layout</h3>
 <p>The theme’s templates extend <code>layouts/html.njk</code> and fill in its blocks: <code>headTitle</code>, <code>headDescription</code>, <code>headImports</code> (stylesheets), <code>bodyClass</code>, <code>header</code>, <code>headerNav</code>, <code>breadcrumb</code>, <code>breadcrumbItems</code>, <code>main</code>, <code>aside</code>, <code>footer</code>, <code>footerNav</code>, <code>colophon</code> and <code>bodyImports</code> (scripts). Copy it into <code>templates/layouts/html.njk</code> to change every page at once, e.g. to add a navigation menu:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% block header %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% block header %}</span>
 <span class="line">&lt;header class=&quot;site-header&quot;&gt;</span>
 <span class="line">  &lt;p class=&quot;site-title&quot;&gt;&lt;a href=&quot;{{ site.path }}&quot;&gt;{{ site.name }}&lt;/a&gt;&lt;/p&gt;</span>
 <span class="line">  &lt;nav aria-label=&quot;Main&quot;&gt;</span>
@@ -360,7 +432,7 @@
 <span class="line">{% endblock %}</span></code></pre></div></div></div></div>
 <h3 id="show-the-reading-time-on-articles">Show the reading time on articles</h3>
 <p><code>templates/article/single.njk</code> can extend the theme’s own article page and replace just one block:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;layouts/html.njk&quot; %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;layouts/html.njk&quot; %}</span>
 <span class="line"></span>
 <span class="line">{% block headTitle %}{{ article.title }} | {{ site.name }}{% endblock %}</span>
 <span class="line"></span>
@@ -373,7 +445,7 @@
 <span class="line">{% endblock %}</span></code></pre></div></div></div></div>
 <h3 id="a-different-list-for-a-type">A different list for a type</h3>
 <p><code>templates/docs/list.njk</code> shows documentation as a plain list of links, without dates or excerpts:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;layouts/html.njk&quot; %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-8-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% extends &quot;layouts/html.njk&quot; %}</span>
 <span class="line"></span>
 <span class="line">{% block headTitle %}{{ list.name }} | {{ site.name }}{% endblock %}</span>
 <span class="line"></span>
@@ -388,7 +460,7 @@
 <h3 id="a-one-off-template">A one-off template</h3>
 <p>Create <code>templates/page/landing.njk</code>, then set <code>template: landing</code> in an article’s header to use it for that article only.</p>
 <h3 id="show-tags-with-their-lists">Show tags with their lists</h3>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-8-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% if article.tags.length and site.types[article.type].generate.tag %}</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-9-1" data-language="njk"><div class="codehighlight-code"><pre tabindex="0"><code class="language-njk"><span class="line">{% if article.tags.length and site.types[article.type].generate.tag %}</span>
 <span class="line">&lt;ul class=&quot;tags&quot;&gt;</span>
 <span class="line">  {% for tag in article.tags %}</span>
 <span class="line">  &lt;li&gt;&lt;a href=&quot;{{ tag.url }}&quot;&gt;{{ tag.name }}&lt;/a&gt;&lt;/li&gt;</span>
@@ -453,133 +525,122 @@
   </script>
   <script src="/theme-switcher.js" defer></script>
 <script type="module">
-  await (async (
-  doc          ,
-  loadShiki                      ,
-  themes                     ,
-  icons                   ,
-)                => {
-  for (const group of doc.querySelectorAll             (
-    ".codehighlight[data-tabs]",
-  )) {
-    const blocks = [
-      ...group.querySelectorAll             (":scope > .codehighlight-block"),
-    ];
-    const tabList = doc.createElement("div");
-    tabList.className = "codehighlight-tabs";
-    tabList.setAttribute("role", "tablist");
-    tabList.setAttribute("aria-label", "Code examples");
-    const tabs = blocks.map((block) => {
-      // Blocks in tabs always have labels
-      const label = block.querySelector(".codehighlight-label")               ;
-      const tab = doc.createElement("button");
-      tab.type = "button";
-      tab.id = `${block.id}-tab`;
-      tab.className = "codehighlight-tab";
-      tab.textContent = label.textContent;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", block.id);
-      block.setAttribute("role", "tabpanel");
-      block.setAttribute("aria-labelledby", tab.id);
-      label.hidden = true;
-      tabList.append(tab);
-      return tab;
-    });
-    const select = (index        , focus         ) =>
-      tabs.forEach((tab, i) => {
-        const selected = i === index;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        (blocks[i]               ).hidden = !selected;
-        if (selected && focus) tab.focus();
-      });
-    tabList.addEventListener("click", (event) => {
-      const index = tabs.indexOf(
-        (event.target               ).closest("button")                     ,
-      );
-      if (index >= 0) select(index, false);
-    });
-    tabList.addEventListener("keydown", (event) => {
-      const index = tabs.indexOf(doc.activeElement                     );
-      const keys                         = {
-        ArrowRight: index + 1,
-        ArrowLeft: index - 1,
-        Home: 0,
-        End: tabs.length - 1,
-      };
-      const next = keys[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select((next + tabs.length) % tabs.length, true);
-    });
-    group.prepend(tabList);
-    select(0, false);
-  }
-
-  for (const block of doc.querySelectorAll             (
-    ".codehighlight[data-copy-button] .codehighlight-block",
-  )) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "codehighlight-copy";
-    // An icon button, named for screen readers and by its tooltip
-    const show = (label        , icon        ) => {
-      button.title = label;
-      button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
-    };
-    show("Copy code", icons.copy);
-    const status = doc.createElement("span");
-    status.className = "codehighlight-hidden";
-    status.setAttribute("role", "status");
-    const view = doc.defaultView          ;
-    let reset                    ;
-    button.addEventListener("click", async () => {
-      try {
-        await view.navigator.clipboard.writeText(
-          String((block.querySelector("code")               ).textContent),
-        );
-        show((status.textContent = "Copied"), icons.copied);
-      } catch {
-        show((status.textContent = "Couldn't copy"), icons.failed);
-      }
-      // Ready to copy again after a moment
-      view.clearTimeout(reset);
-      reset = view.setTimeout(() => {
-        show("Copy code", icons.copy);
-        status.textContent = "";
-      }, 2000);
-    });
-    (block.querySelector("pre")                  ).before(button, status);
-  }
-
-  const highlighted = [
-    ...doc.querySelectorAll             (
-      ".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]",
-    ),
-  ];
-  if (!highlighted.length) return;
-  let shiki       ;
-  try {
-    shiki = await loadShiki();
-  } catch {
-    return;
-  }
-  for (const block of highlighted) {
-    const pre = block.querySelector("pre")                  ;
-    try {
-      const template = doc.createElement("template");
-      template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
-        lang: block.dataset.language          ,
-        themes,
-        defaultColor: false,
-      });
-      const code = template.content.querySelector("code")               ;
-      pre.classList.add("shiki");
-      pre.replaceChildren(code);
-    } catch {
-      // Left as it is
+  await (async (doc, loadShiki, themes, icons) => {
+    for (const group of doc.querySelectorAll(".codehighlight[data-tabs]")) {
+        const blocks = [
+            ...group.querySelectorAll(":scope > .codehighlight-block"),
+        ];
+        const tabList = doc.createElement("div");
+        tabList.className = "codehighlight-tabs";
+        tabList.setAttribute("role", "tablist");
+        tabList.setAttribute("aria-label", "Code examples");
+        const tabs = blocks.map((block) => {
+            // Blocks in tabs always have labels
+            const label = block.querySelector(".codehighlight-label");
+            const tab = doc.createElement("button");
+            tab.type = "button";
+            tab.id = `${block.id}-tab`;
+            tab.className = "codehighlight-tab";
+            tab.textContent = label.textContent;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", block.id);
+            block.setAttribute("role", "tabpanel");
+            block.setAttribute("aria-labelledby", tab.id);
+            label.hidden = true;
+            tabList.append(tab);
+            return tab;
+        });
+        const select = (index, focus) => tabs.forEach((tab, i) => {
+            const selected = i === index;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            blocks[i].hidden = !selected;
+            if (selected && focus)
+                tab.focus();
+        });
+        tabList.addEventListener("click", (event) => {
+            const index = tabs.indexOf(event.target.closest("button"));
+            if (index >= 0)
+                select(index, false);
+        });
+        tabList.addEventListener("keydown", (event) => {
+            const index = tabs.indexOf(doc.activeElement);
+            const keys = {
+                ArrowRight: index + 1,
+                ArrowLeft: index - 1,
+                Home: 0,
+                End: tabs.length - 1,
+            };
+            const next = keys[event.key];
+            if (next === undefined)
+                return;
+            event.preventDefault();
+            select((next + tabs.length) % tabs.length, true);
+        });
+        group.prepend(tabList);
+        select(0, false);
     }
-  }
+    for (const block of doc.querySelectorAll(".codehighlight[data-copy-button] .codehighlight-block")) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = "codehighlight-copy";
+        // An icon button, named for screen readers and by its tooltip
+        const show = (label, icon) => {
+            button.title = label;
+            button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
+        };
+        show("Copy code", icons.copy);
+        const status = doc.createElement("span");
+        status.className = "codehighlight-hidden";
+        status.setAttribute("role", "status");
+        const view = doc.defaultView;
+        let reset;
+        button.addEventListener("click", async () => {
+            try {
+                await view.navigator.clipboard.writeText(String(block.querySelector("code").textContent));
+                show((status.textContent = "Copied"), icons.copied);
+            }
+            catch {
+                show((status.textContent = "Couldn't copy"), icons.failed);
+            }
+            // Ready to copy again after a moment
+            view.clearTimeout(reset);
+            reset = view.setTimeout(() => {
+                show("Copy code", icons.copy);
+                status.textContent = "";
+            }, 2000);
+        });
+        block.querySelector("pre").before(button, status);
+    }
+    const highlighted = [
+        ...doc.querySelectorAll(".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]"),
+    ];
+    if (!highlighted.length)
+        return;
+    let shiki;
+    try {
+        shiki = await loadShiki();
+    }
+    catch {
+        return;
+    }
+    for (const block of highlighted) {
+        const pre = block.querySelector("pre");
+        try {
+            const template = doc.createElement("template");
+            template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
+                lang: block.dataset.language,
+                themes,
+                defaultColor: false,
+            });
+            const code = template.content.querySelector("code");
+            pre.classList.add("shiki");
+            pre.replaceChildren(code);
+        }
+        catch {
+            // Left as it is
+        }
+    }
 })(document, () => import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/+esm"), {"light":"github-light","dark":"github-dark"}, {"copy":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\"><path d=\"M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z\"/></svg>","copied":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">✅</span>","failed":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">🙅</span>"});
 </script>  </body>
 </html>

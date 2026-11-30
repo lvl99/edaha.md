@@ -74,7 +74,7 @@
 <h2 id="rss-feeds">RSS feeds</h2>
 <p>Each list has an RSS feed next to its first page, e.g. <code>/news/feed.xml</code> or <code>/news/tags/release-notes/feed.xml</code>. Each item has the article’s title, link, date, tags, excerpt and, when the author has an email address, its author.</p>
 <p>Feeds need the website’s absolute URL for their links: set <code>siteUrl</code> in the <a href="/docs/03-configuration/#siteurl">config file</a>, the <code>SITE_URL</code> environment variable or the <code>--site-url</code> option.</p>
-<p>The feeds are rendered with <code>layouts/rssfeed.njk</code>, which you can <a href="/docs/05-templating/">override</a> like any other template.</p>
+<p>The feeds are rendered with <code>layouts/rssfeed.xml.njk</code>, which you can <a href="/docs/05-templating/">override</a> like any other template (with <code>layouts/rssfeed.njk</code> or <code>layouts/rssfeed.xml.njk</code>). Feeds of other types sit beside it, e.g. <code>layouts/rssfeed.json.njk</code> for a <code>feed.json</code> (see <a href="/docs/05-templating/#output-file-types">output file types</a>).</p>
 <h2 id="choosing-what-is-built">Choosing what is built</h2>
 <p>Each article type’s <code>generate</code> settings choose its lists and feeds. For example, documentation without author lists, and plain pages without any lists:</p>
 <pre><code class="language-yaml">types:

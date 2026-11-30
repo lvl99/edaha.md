@@ -9,7 +9,12 @@
 
   <link rel="stylesheet" href="/base.css" />
   <link rel="stylesheet" href="/site.css" />
-  </head>
+<style>
+  .embed-toc ol { list-style: none; margin: 0; padding-left: 1.5em; }
+  .embed-toc nav > ol { padding-left: 0; }
+  .embed-toc li { margin: 0.25em 0; }
+  .embed-toc .toc-marker { font-variant-numeric: tabular-nums; }
+</style>  </head>
   <body class="docs ">
   <header class="site-header">
     <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
@@ -35,6 +40,8 @@
 
   <div class="article-body">
       <p>A config file tells edaha.md about your website, where its files are, and what to build for each type of article.</p>
+<div class="embed embed-toc"><h2 id="contents">Contents</h2>
+<nav aria-label="Table of contents"><ol role="list"><li><span class="toc-marker">1.</span> <a href="#the-config-file">The config file</a><ol role="list"><li><span class="toc-marker">1.1.</span> <a href="#file-names-and-formats">File names and formats</a></li><li><span class="toc-marker">1.2.</span> <a href="#where-it-is-found">Where it is found</a></li></ol></li><li><span class="toc-marker">2.</span> <a href="#settings">Settings</a><ol role="list"><li><span class="toc-marker">2.1.</span> <a href="#name">name</a></li><li><span class="toc-marker">2.2.</span> <a href="#description">description</a></li><li><span class="toc-marker">2.3.</span> <a href="#siteurl">siteUrl</a></li><li><span class="toc-marker">2.4.</span> <a href="#path">path</a></li><li><span class="toc-marker">2.5.</span> <a href="#articlesdir">articlesDir</a></li><li><span class="toc-marker">2.6.</span> <a href="#templatesdir">templatesDir</a></li><li><span class="toc-marker">2.7.</span> <a href="#staticdir">staticDir</a></li><li><span class="toc-marker">2.8.</span> <a href="#outputdir">outputDir</a></li><li><span class="toc-marker">2.9.</span> <a href="#publishdir">publishDir</a></li><li><span class="toc-marker">2.10.</span> <a href="#publish">publish</a></li><li><span class="toc-marker">2.11.</span> <a href="#reservedpaths">reservedPaths</a></li><li><span class="toc-marker">2.12.</span> <a href="#files">files</a></li><li><span class="toc-marker">2.13.</span> <a href="#theme">theme</a></li><li><span class="toc-marker">2.14.</span> <a href="#types">types</a></li><li><span class="toc-marker">2.15.</span> <a href="#plugins">plugins</a></li><li><span class="toc-marker">2.16.</span> <a href="#author">author</a></li><li><span class="toc-marker">2.17.</span> <a href="#metadata">metadata</a><ol role="list"><li><span class="toc-marker">a.</span> <a href="#default-values-and-conditions">Default values and conditions</a></li></ol></li><li><span class="toc-marker">2.18.</span> <a href="#metadatagroups">metadataGroups</a></li></ol></li><li><span class="toc-marker">3.</span> <a href="#commands">Commands</a><ol role="list"><li><span class="toc-marker">3.1.</span> <a href="#edaha-build">edaha build</a></li><li><span class="toc-marker">3.2.</span> <a href="#edaha-check">edaha check</a></li><li><span class="toc-marker">3.3.</span> <a href="#edaha-editor">edaha editor</a></li></ol></li></ol></nav></div>
 <p>You can use it to structure, build and edit your site in a way that fits you and your project. Only the website’s <code>name</code> and <code>description</code> are required; everything else has a default.</p>
 <p>A typical project looks like this:</p>
 <pre><code>&lt;project&gt;/
@@ -83,7 +90,7 @@ module.exports = {
 </code></pre>
 <p>A JavaScript config file exports a plain object. It is the only format that can give <a href="#plugins">embed plugins</a> themselves, rather than their package names.</p>
 <h3 id="where-it-is-found">Where it is found</h3>
-<p><code>edaha build</code> and <code>edaha editor</code> look for the config file:</p>
+<p><code>edaha build</code>, <code>edaha check</code> and <code>edaha editor</code> look for the config file:</p>
 <ol>
 <li>in the folder given with <code>--dir</code> (default: the folder you run the command in);</li>
 <li>then in the folder of the nearest <code>package.json</code>, looking up from there.</li>
@@ -104,82 +111,92 @@ module.exports = {
 </thead>
 <tbody>
 <tr>
-<td><a href="#name"><code>name</code></a></td>
+<td><code>name</code></td>
 <td>Yes</td>
 <td>The website’s name.</td>
 </tr>
 <tr>
-<td><a href="#description"><code>description</code></a></td>
+<td><code>description</code></td>
 <td>Yes</td>
 <td>The website’s description.</td>
 </tr>
 <tr>
-<td><a href="#path"><code>path</code></a></td>
+<td><code>path</code></td>
 <td>No</td>
 <td>A URL path that every article type’s URLs start with.</td>
 </tr>
 <tr>
-<td><a href="#articlesdir"><code>articlesDir</code></a></td>
+<td><code>articlesDir</code></td>
 <td>No</td>
 <td>The folder that holds the articles.</td>
 </tr>
 <tr>
-<td><a href="#templatesdir"><code>templatesDir</code></a></td>
+<td><code>templatesDir</code></td>
 <td>No</td>
 <td>The folder that holds your own templates.</td>
 </tr>
 <tr>
-<td><a href="#staticdir"><code>staticDir</code></a></td>
+<td><code>staticDir</code></td>
 <td>No</td>
 <td>The folder that holds your own static files.</td>
 </tr>
 <tr>
-<td><a href="#theme"><code>theme</code></a></td>
+<td><code>theme</code></td>
 <td>No</td>
 <td>The theme your templates and static files override: a folder or a package.</td>
 </tr>
 <tr>
-<td><a href="#outputdir"><code>outputDir</code></a></td>
+<td><code>outputDir</code></td>
 <td>No</td>
 <td>The folder the website is built into.</td>
 </tr>
 <tr>
-<td><a href="#publishdir"><code>publishDir</code></a></td>
+<td><code>publishDir</code></td>
 <td>No</td>
 <td>A folder outside the site folder that the built website is copied into.</td>
 </tr>
 <tr>
-<td><a href="#siteurl"><code>siteUrl</code></a></td>
+<td><code>publish</code></td>
+<td>No</td>
+<td>Publisher outputs and targets, grouped by an output key and target key.</td>
+</tr>
+<tr>
+<td><code>siteUrl</code></td>
 <td>No</td>
 <td>The website’s absolute URL, for links in RSS feeds.</td>
 </tr>
 <tr>
-<td><a href="#reservedpaths"><code>reservedPaths</code></a></td>
+<td><code>reservedPaths</code></td>
 <td>No</td>
 <td>Paths at the website’s root that articles and article types can’t use.</td>
 </tr>
 <tr>
-<td><a href="#types"><code>types</code></a></td>
+<td><code>files</code></td>
+<td>No</td>
+<td>The shared files folder: files any article can use, and where new uploads go.</td>
+</tr>
+<tr>
+<td><code>types</code></td>
 <td>No</td>
 <td>Settings for each article type: URL path, labels and what is built.</td>
 </tr>
 <tr>
-<td><a href="#plugins"><code>plugins</code></a></td>
+<td><code>plugins</code></td>
 <td>No</td>
 <td>Embed plugins: their package names, or (JavaScript config only) the plugins themselves.</td>
 </tr>
 <tr>
-<td><a href="#metadata"><code>metadata</code></a></td>
+<td><code>metadata</code></td>
 <td>No</td>
 <td>Custom settings for articles, with how the editor shows them.</td>
 </tr>
 <tr>
-<td><a href="#metadatagroups"><code>metadataGroups</code></a></td>
+<td><code>metadataGroups</code></td>
 <td>No</td>
 <td>Groups of settings in the editor, besides the built-in ones.</td>
 </tr>
 <tr>
-<td><a href="#author"><code>author</code></a></td>
+<td><code>author</code></td>
 <td>No</td>
 <td>The author of articles that don’t name one.</td>
 </tr>
@@ -187,12 +204,21 @@ module.exports = {
 </table>
 <p>Unknown settings stop the build, so a typo doesn’t go unnoticed.</p>
 <h3 id="name"><code>name</code></h3>
-<p>The website’s name, shown in page titles, the header and footer, and RSS feeds. It is also the author of articles that don’t name one, unless <a href="#author"><code>author</code></a> is set.</p>
+<p>The website’s name, shown in page titles, the header and footer, and RSS feeds. It is also the author of articles that don’t name one, unless <code>author</code> is set.</p>
 <pre><code class="language-yaml">name: My Site
 </code></pre>
 <h3 id="description"><code>description</code></h3>
 <p>The website’s description, used in the pages’ <code>&lt;meta name=&quot;description&quot;&gt;</code> when a page has nothing more specific, and in RSS feeds.</p>
 <pre><code class="language-yaml">description: News and notes.
+</code></pre>
+<h3 id="siteurl"><code>siteUrl</code></h3>
+<p>The website’s absolute URL. RSS feeds need it, because their links must be absolute. The <code>SITE_URL</code> environment variable and the <code>--site-url</code> option of <code>edaha build</code> take its place when they are set.</p>
+<p>If the website lives in a sub-folder of its domain, e.g. a GitHub Pages project site at <code>https://example.github.io/my-site</code>, every URL in its pages starts with that path (<code>/my-site/</code>), which templates get as <code>site.baseUrl</code>. The built files stay at the same places in the output folder, so publish its contents to that sub-folder.</p>
+<ul>
+<li><strong>Accepted values:</strong> an <code>http://</code> or <code>https://</code> URL.</li>
+<li><strong>Default:</strong> <code>http://localhost</code>, with a warning.</li>
+</ul>
+<pre><code class="language-yaml">siteUrl: https://example.com
 </code></pre>
 <h3 id="path"><code>path</code></h3>
 <p>A URL path that every article type’s URLs start with. Use it when the website lives in a sub-folder of another website.</p>
@@ -232,23 +258,13 @@ templatesDir: site/templates
 staticDir: site/static
 outputDir: site/build
 </code></pre>
-<h3 id="theme"><code>theme</code></h3>
-<p>The <a href="/docs/05-templating/#using-another-theme">theme</a> that your own templates and static files override, instead of edaha.md’s default theme. It’s either a folder (with <code>templates/</code> and <code>static/</code>) or the name of an installed theme package.</p>
-<ul>
-<li><strong>Accepted values:</strong> a folder path starting with <code>.</code> (relative to the site folder) or an absolute path, which can be outside the site folder; or a package name, found from the site folder like a plugin.</li>
-<li><strong>Default:</strong> edaha.md’s default theme (<code>@lvl99dotcom/edaha-theme-default</code>)</li>
-</ul>
-<pre><code class="language-yaml">theme: ../themes/my-theme
-</code></pre>
-<pre><code class="language-yaml">theme: &quot;@my-org/edaha-theme-blog&quot;
-</code></pre>
-<p>The build stops if the folder or package isn’t found.</p>
 <h3 id="outputdir"><code>outputDir</code></h3>
 <p>The folder the website is built into, relative to the site folder. It is <strong>emptied on every build</strong>, so keep nothing else in it.</p>
 <ul>
-<li><strong>Accepted values:</strong> a folder inside the site folder, apart from the articles, templates and static files folders.</li>
+<li><strong>Accepted values:</strong> a folder inside the site folder, apart from the articles, templates, static files and shared files folders.</li>
 <li><strong>Default:</strong> <code>build</code></li>
 </ul>
+<p>To build somewhere else once, e.g. to look at the website before publishing it, use <code>edaha build --output-dir &lt;folder&gt;</code> (see <a href="/docs/08-build-and-deploy/#building-into-another-folder">Build &amp; deploy</a>).</p>
 <pre><code class="language-yaml">outputDir: build
 </code></pre>
 <h3 id="publishdir"><code>publishDir</code></h3>
@@ -260,15 +276,56 @@ outputDir: site/build
 <p>Before copying, the files that the previous build published there are removed. The build stops if one of its files is already there, so it never overwrites another app’s files.</p>
 <pre><code class="language-yaml">publishDir: ../app/dist
 </code></pre>
-<h3 id="siteurl"><code>siteUrl</code></h3>
-<p>The website’s absolute URL. RSS feeds need it, because their links must be absolute. The <code>SITE_URL</code> environment variable and the <code>--site-url</code> option of <code>edaha build</code> take its place when they are set.</p>
-<p>If the website lives in a sub-folder of its domain, e.g. a GitHub Pages project site at <code>https://example.github.io/my-site</code>, every URL in its pages starts with that path (<code>/my-site/</code>), which templates get as <a href="/docs/05-templating/#template-data"><code>site.baseUrl</code></a>. The built files stay at the same places in the output folder, so publish its contents to that sub-folder.</p>
-<ul>
-<li><strong>Accepted values:</strong> an <code>http://</code> or <code>https://</code> URL.</li>
-<li><strong>Default:</strong> <code>http://localhost</code>, with a warning.</li>
-</ul>
-<pre><code class="language-yaml">siteUrl: https://example.com
+<h3 id="publish"><code>publish</code></h3>
+<p>Publisher plugin targets for sending a generated website to FTP/SFTP or another external destination. Add the publisher package under <code>plugins</code>, then configure named outputs and targets:</p>
+<pre><code class="language-yaml">plugins:
+  - &quot;@lvl99dotcom/edaha-plugin-sftp&quot;
+
+publish:
+  production:
+    sftp:
+      plugin: &quot;@lvl99dotcom/edaha-plugin-sftp&quot;
+      serverUrl: &quot;sftp.example.com&quot;
+      port: 22
+      username: &quot;deploy&quot;
+      password:
+        env: &quot;EDAHA_SFTP_PASSWORD&quot;
+      path: &quot;/srv/www&quot;
 </code></pre>
+<p>GitHub Pages can publish the same build to an explicitly named repository branch:</p>
+<pre><code class="language-yaml">plugins:
+  - &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
+
+publish:
+  production:
+    github:
+      plugin: &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
+      repository: &quot;owner/repository&quot;
+      branch: &quot;gh-pages&quot;
+      token:
+        env: &quot;EDAHA_PLUGIN_GITHUB_PAGES_TOKEN&quot;
+      cname: &quot;www.example.com&quot;
+      noJekyll: true
+</code></pre>
+<p>For a fine-grained GitHub personal access token, select the repository’s owner and target repository, then set <strong>Repository permissions &gt; Contents</strong> to <strong>Read and write</strong>. The account must have repository write access and be allowed to push to the deployment branch. Store the token in the site’s <code>.env</code> file, not in source control. See <a href="/docs/08-build-and-deploy/">Build &amp; deploy</a> for token setup and troubleshooting.</p>
+<p>The <code>cname</code> setting writes a root <code>CNAME</code> file; it does not create DNS records or change the repository’s GitHub Pages settings.</p>
+<p>Set <code>plugin</code> to the publisher’s package name, not its display name. A target can also contain a list of services; selecting that target publishes to each service in order:</p>
+<pre><code class="language-yaml">publish:
+  production:
+    testing:
+      - plugin: &quot;@lvl99dotcom/edaha-plugin-sftp&quot;
+        serverUrl: &quot;sftp.example.com&quot;
+        username: &quot;deploy&quot;
+        password:
+          env: &quot;EDAHA_SFTP_PASSWORD&quot;
+        path: &quot;/srv/www&quot;
+      - plugin: &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
+        repository: &quot;owner/repository&quot;
+        token:
+          env: &quot;EDAHA_PLUGIN_GITHUB_PAGES_TOKEN&quot;
+</code></pre>
+<p>Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use <code>env</code> references or local private-key paths; editor-native secure secret storage is not implemented yet.</p>
+<p>Publisher options marked <code>$edahaField.sensitive</code> accept only environment variables: use the field’s <code>$edahaField.env</code>, or set the option to an <code>env</code> reference as shown above. Literal values and literal defaults for sensitive options are rejected.</p>
 <h3 id="reservedpaths"><code>reservedPaths</code></h3>
 <p>Paths at the website’s root that articles and article types can’t use, e.g. the routes of another app that shares the website. They only matter when <code>path</code> is <code>&quot;&quot;</code>.</p>
 <ul>
@@ -277,6 +334,86 @@ outputDir: site/build
 </ul>
 <pre><code class="language-yaml">reservedPaths: [app, api, jwks.json]
 </code></pre>
+<h3 id="files"><code>files</code></h3>
+<p>The shared files folder: images and other files that any article can use, besides the files in its own folder. Articles refer to a shared file by its website path, e.g. <code>/files/2026/11/photo.jpg</code>, in their settings (such as <code>thumbnail</code>) and their body. The build copies the folder to that path, and stops if one of its files has the same path as an article’s or a static file. While the folder has files, the first folder of its path (e.g. <code>files</code>) is reserved at the website’s root, like <a href="#reservedpaths"><code>reservedPaths</code></a>.</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Description</th>
+<th>Default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>dir</code></td>
+<td>The folder, inside the site folder and apart from the articles, templates and static files folders. It doesn’t have to exist.</td>
+<td><code>files</code></td>
+</tr>
+<tr>
+<td><code>path</code></td>
+<td>The website path articles use for shared files (lowercase folders).</td>
+<td><code>/files/</code></td>
+</tr>
+<tr>
+<td><code>url</code></td>
+<td>The absolute URL the files are hosted at, e.g. on another server. Built pages use it instead of <code>path</code>.</td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>outputDir</code></td>
+<td>With <code>url</code>, the folder the build copies the files into (instead of the website), so you can upload them there. Like <code>outputDir</code>, it is emptied on every build.</td>
+<td><code>build-files</code></td>
+</tr>
+<tr>
+<td><code>uploadTo</code></td>
+<td>Where the editor puts new uploads (see below).</td>
+<td><code>article</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>uploadTo</code> only changes where new uploads go. Articles can always use files in their own folder and in the shared folder.</p>
+<table>
+<thead>
+<tr>
+<th><code>uploadTo</code></th>
+<th>New uploads go to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>article</code></td>
+<td>The article’s own folder.</td>
+</tr>
+<tr>
+<td><code>files</code></td>
+<td>The shared folder.</td>
+</tr>
+<tr>
+<td><code>files-by-date</code></td>
+<td>A folder for the year and month they’re uploaded in, e.g. <code>files/2026/11/</code>.</td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-yaml">files:
+  dir: files
+  path: /files/
+  url: https://static.example.com/
+  outputDir: build-files
+  uploadTo: files-by-date
+</code></pre>
+<p>Templates get the folder’s address as <code>site.files.url</code> and <code>site.files.path</code> (see <a href="/docs/05-templating/#template-data">Templating</a>).</p>
+<h3 id="theme"><code>theme</code></h3>
+<p>The <a href="/docs/05-templating/#using-another-theme">theme</a> that your own templates and static files override, instead of edaha.md’s default theme. It’s either a folder (with <code>templates/</code> and <code>static/</code>) or the name of an installed theme package.</p>
+<ul>
+<li><strong>Accepted values:</strong> a folder path starting with <code>.</code> (relative to the site folder) or an absolute path, which can be outside the site folder; or a package name, found from the site folder like a plugin.</li>
+<li><strong>Default:</strong> edaha.md’s default theme (<code>@lvl99dotcom/edaha-theme-default</code>)</li>
+</ul>
+<pre><code class="language-yaml">theme: ../themes/my-theme
+</code></pre>
+<pre><code class="language-yaml">theme: &quot;@my-org/edaha-theme-blog&quot;
+</code></pre>
+<p>The build stops if the folder or package isn’t found.</p>
 <h3 id="types"><code>types</code></h3>
 <p>Settings for each article type, by its folder name. Each type can set:</p>
 <table>
@@ -315,7 +452,7 @@ outputDir: site/build
 </tr>
 <tr>
 <td><code>author</code></td>
-<td>The author of the type’s articles that don’t name one, or <code>false</code> for none (<a href="#author">see <code>author</code></a>).</td>
+<td>The author of the type’s articles that don’t name one, or <code>false</code> for none (<a href="#author">see</a> <code>author</code>).</td>
 <td>The site’s <code>author</code></td>
 </tr>
 </tbody>
@@ -394,8 +531,8 @@ export default {
 <h3 id="author"><code>author</code></h3>
 <p>The author of articles that don’t name one (unless their type has its own <code>author</code>): their author lists and feeds use it, and the editor shows it in the author fields. <code>false</code> means no author: those articles have none, and aren’t in any author’s list.</p>
 <ul>
-<li><strong>Accepted values:</strong> a name, <code>{ name, email, url }</code> like an article’s <a href="/docs/04-articles/#settings"><code>author</code></a>, or <code>false</code>.</li>
-<li><strong>Default:</strong> the website’s <a href="#name"><code>name</code></a></li>
+<li><strong>Accepted values:</strong> a name, <code>{ name, email, url }</code> like an article’s <code>author</code>, or <code>false</code>.</li>
+<li><strong>Default:</strong> the website’s <code>name</code></li>
 </ul>
 <pre><code class="language-yaml">author:
   name: Jo Bloggs
@@ -438,6 +575,7 @@ types:
   # Types without a metadata setting use them all
 </code></pre>
 <p><code>$edahaField</code> has an optional <code>title</code>, <code>description</code> and <code>info</code> (shown under the label), and exactly one field kind, set to <code>true</code> or to its options:</p>
+<p>Field titles support inline Markdown and safe inline HTML in the editor; descriptions and info also support block Markdown and safe block HTML, such as paragraphs and lists. Links work in descriptions and info; links in titles are shown as text. Scripts, event handlers, unsafe URLs and other unsupported HTML are removed. A schema’s <code>title</code> and <code>description</code> are used the same way when the field does not override them.</p>
 <table>
 <thead>
 <tr>
@@ -460,7 +598,7 @@ types:
 </tr>
 <tr>
 <td><code>select</code></td>
-<td>A dropdown of <code>options</code> (each a <code>value</code> and <code>title</code>, or the schema’s <code>enum</code>); <code>list: true</code> shows it as a list.</td>
+<td>A dropdown of <code>options</code> (each a <code>value</code> and <code>title</code>, or the schema’s <code>enum</code>), starting with “—” for none, unless an option’s <code>value</code> is <code>&quot;&quot;</code>, which is the “none” choice instead; <code>list: true</code> shows it as a list.</td>
 </tr>
 <tr>
 <td><code>checkbox</code></td>
@@ -472,7 +610,7 @@ types:
 </tr>
 <tr>
 <td><code>file</code></td>
-<td>A file chooser that uploads into the article’s folder (e.g. with <code>accept</code>).</td>
+<td>A button opening the editor’s file browser, to choose a file or upload one (e.g. with <code>accept</code>, the kind shown first).</td>
 </tr>
 </tbody>
 </table>
@@ -501,7 +639,7 @@ types:
         file: { accept: image/* }
     maxItems: 5
 </code></pre>
-<p>Each custom setting appears in a group of the editor’s settings: <code>$edahaField.group</code> names the group (see <a href="#metadatagroups"><code>metadataGroups</code></a>), or is <code>{ key, after }</code> to come after a given setting in it. Without one, it’s in the <strong>Custom</strong> group. A map’s or list’s <code>$edahaField</code> may set only its group.</p>
+<p>Each custom setting appears in a group of the editor’s settings: <code>$edahaField.group</code> names the group (see <code>metadataGroups</code>), or is <code>{ key, after }</code> to come after a given setting in it. Without one, it’s in the <strong>Custom</strong> group. A map’s or list’s <code>$edahaField</code> may set only its group.</p>
 <pre><code class="language-yaml">metadata:
   featured:
     type: string
@@ -515,11 +653,35 @@ types:
 <p><code>$edahaField</code> can also have:</p>
 <ul>
 <li><code>defaultValue</code>: the value a field has when it has none (text, a number, <code>true</code>, <code>false</code> or <code>null</code>). The editor shows it, and saves it with the article.</li>
+<li><code>env</code>: an environment variable used for a string field when it has no saved value. If the variable is missing, the field uses its default instead. An environment-backed value is read-only in the editor and is not saved to the article.</li>
 <li><code>showWhen</code>: show the field only when these conditions match.</li>
 <li><code>hideWhen</code>: hide the field when these conditions match.</li>
 </ul>
 <p>A hidden field’s value is left out: the editor doesn’t save it, and templates don’t get it. A field with both shows when <code>showWhen</code> matches and <code>hideWhen</code> doesn’t. Conditions can use the other fields’ values (with their defaults), so fields can show and hide as the author changes them.</p>
-<p>A condition is a list of a value’s path (in dot notation from the top of the settings, e.g. <code>credit.name</code> or <code>images.0</code>), an operator, and a value: <code>=</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code> and <code>&lt;=</code> compare with one value (a missing value equals <code>null</code>); <code>in</code> and <code>not-in</code> check a list of values. Group conditions with <code>and</code> (all must match) or <code>or</code> (any must match), and nest groups; a list of groups must all match.</p>
+<p>Environment values in metadata or embed options can appear in the editor and the generated website; do not use them for secrets. Fields marked <code>$edahaField.sensitive</code> are supported only by publisher plugins. Builds reject sensitive metadata and embed fields; the editor removes their existing values when an article is saved so they can be cleaned up.</p>
+<p>A condition is a list of a value’s path, an operator, and a value: <code>=</code>, <code>!=</code>, <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code> and <code>&lt;=</code> compare with one value (a missing value equals <code>null</code>); <code>in</code> and <code>not-in</code> check a list of values. Paths are relative to the object containing the field: a top-level field can use <code>layout</code> or <code>credit.name</code>, while a field inside <code>credit</code> uses <code>name</code>. Paths can use dot notation to reach values within that object. Prefix a path with <code>#root.</code> to refer to the top-level metadata or embed options instead, e.g. <code>#root.layout</code>. For article metadata, the root contains the custom settings used by that article type, not core fields such as <code>title</code>. Group conditions with <code>and</code> (all must match) or <code>or</code> (any must match), and nest groups; a list of groups must all match.</p>
+<p>Conditions and defaults also apply inside lists. A condition on an object-valued item uses that item, and a condition on a field inside it uses the immediate object containing that field. Scalar items have no named local fields; use <code>#root.</code> to refer to a root value, or put a condition on the list itself to use its containing object’s values. Hidden list items are omitted from the saved list; hidden properties are omitted from their item.</p>
+<pre><code class="language-yaml">metadata:
+  entries:
+    type: array
+    items:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          $edahaField: { checkbox: true }
+        note:
+          type: string
+          $edahaField:
+            text: true
+            showWhen:
+              and:
+                - [&quot;enabled&quot;, &quot;=&quot;, true]
+                - [&quot;#root.showNotes&quot;, &quot;=&quot;, true]
+  showNotes:
+    type: boolean
+    $edahaField: { checkbox: true, defaultValue: true }
+</code></pre>
 <pre><code class="language-yaml">metadata:
   layout:
     type: string
@@ -584,7 +746,8 @@ types:
 </table>
 <p><code>metadataGroups</code> adds groups of your own, for <a href="#metadata">custom settings</a> to be in.</p>
 <ul>
-<li><strong>Accepted values:</strong> a map of keys (a letter, then letters, digits, <code>_</code> and <code>-</code>; not a built-in group’s key) to a group’s settings:
+<li>
+<p><strong>Accepted values:</strong> a map of keys (a letter, then letters, digits, <code>_</code> and <code>-</code>; not a built-in group’s key) to a group’s settings:</p>
 <ul>
 <li><code>title</code> (required): the group’s heading.</li>
 <li><code>description</code>: shown above its settings.</li>
@@ -592,7 +755,9 @@ types:
 <li><code>openedByDefault</code>: whether it starts open (<code>true</code>) or closed (<code>false</code>, the default).</li>
 </ul>
 </li>
-<li><strong>Default:</strong> none</li>
+<li>
+<p><strong>Default:</strong> none</p>
+</li>
 </ul>
 <pre><code class="language-yaml">metadataGroups:
   seo:
@@ -631,6 +796,38 @@ metadata:
 <td><code>--site-url &lt;url&gt;</code></td>
 <td>The website’s absolute URL, for feeds. Default: <code>SITE_URL</code>, then <code>siteUrl</code>.</td>
 </tr>
+<tr>
+<td><code>--output-dir &lt;folder&gt;</code></td>
+<td>Build into this folder instead of <code>outputDir</code>, without copying into <code>publishDir</code>.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="edaha-check"><code>edaha check</code></h3>
+<p>Checks your templates and the theme’s for problems without building, and lists each one by file and line. See <a href="/docs/05-templating/#checking-templates">Checking templates</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>-c</code>, <code>--config &lt;file&gt;</code></td>
+<td>The config file, as for <code>edaha build</code>.</td>
+</tr>
+<tr>
+<td><code>--dir &lt;folder&gt;</code></td>
+<td>The folder to look for a config file in, as for <code>edaha build</code>.</td>
+</tr>
+<tr>
+<td><code>--render</code></td>
+<td>Also render every page as the build would, without writing anything.</td>
+</tr>
+<tr>
+<td><code>--site-url &lt;url&gt;</code></td>
+<td>With <code>--render</code>, the website’s absolute URL, for feeds, as for <code>edaha build</code>.</td>
+</tr>
 </tbody>
 </table>
 <h3 id="edaha-editor"><code>edaha editor</code></h3>
@@ -657,7 +854,7 @@ metadata:
 </tr>
 </tbody>
 </table>
-<p>Both commands also take <code>-h</code> / <code>--help</code> and <code>-v</code> / <code>--version</code>.</p>
+<p>Every command also takes <code>-h</code> / <code>--help</code> and <code>-v</code> / <code>--version</code>.</p>
 
   </div>
 

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release v0.8.0 | edaha.md</title>
+    <meta name="description" content="edaha.md v0.8.0 adds Markdown and safe HTML to settings fields, conditions within lists, and new file browser operations. Fixed Required fields hidden inside lists no longer produce validation errors,…" />
+
+
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body class="news ">
+  <header class="site-header">
+    <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
+  </header>
+
+  <button type="button" class="theme-switcher">
+    <span class="visually-hidden">Change site theme</span>
+  </button>
+
+
+      <div class="site-content">
+        <main class="site-main">
+  <nav class="site-breadcrumb" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="/">Home</a></li>
+<li><a href="/news/">News</a></li>
+<li><a href="/news/release-v0-8-0/" aria-current="page">Release v0.8.0</a></li>
+    </ul>
+  </nav>
+
+<article>
+  <h1 class="article-title">Release v0.8.0</h1>
+
+  <div class="article-body">
+      <p><strong>edaha.md</strong> v0.8.0 adds Markdown and safe HTML to settings fields, conditions within lists, and new file browser operations.</p>
+<h2 id="fixed">Fixed</h2>
+<ul>
+<li>Required fields hidden inside lists no longer produce validation errors, and visible errors stay with the right items.</li>
+<li>Shared file destinations reject backslashes, null bytes and symlinked folders.</li>
+</ul>
+<h2 id="added">Added</h2>
+<ul>
+<li>Settings field labels, descriptions and info support Markdown and safe HTML, with unsafe markup removed.</li>
+<li>Conditions and defaults work inside lists, and <code>#root.</code> paths refer to top-level metadata or embed options.</li>
+<li>The file browser can rename files and move them into shared subfolders, updating their references.</li>
+<li>Multi-file uploads can skip all conflicts or overwrite them after confirmation.</li>
+<li>The docs explain <a href="https://edaha.md/docs/03-configuration/#metadata">field markup</a>, <a href="https://edaha.md/docs/03-configuration/#default-values-and-conditions">conditions</a> and <a href="https://edaha.md/docs/09-wysiwyg-editor/#managing-files">file browser operations</a>.</li>
+</ul>
+<h2 id="changed">Changed</h2>
+<ul>
+<li>Nested conditions use paths relative to their containing object, or the item itself for an item’s condition; use <code>#root.</code> for top-level values.</li>
+<li>The file browser stacks file rows on narrow screens.</li>
+</ul>
+
+  </div>
+
+</article>
+        </main>
+
+<aside>
+  <dl>
+    <dt>Date</dt>
+    <dd><time datetime="2026-11-28T20:00:00.000Z">28 November 2026</time></dd>
+  </dl>
+</aside>
+      </div>
+
+      <footer class="site-footer">
+  <nav aria-label="Sections">
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+<a href="/news/">News</a><a href="/docs/">Documentation</a>    <a href="mailto:edaha@lvl99.com">Contact</a>
+  </nav>
+
+  <p class="colophon">
+    <a href="/">edaha.md <span class="leaf-device"></span></a>
+    &middot;
+    Created by <a href="https://www.lvl99.com" target="_blank" rel="noopener noreferrer">LVL99</a>
+    &middot;
+    <a href="https://github.com/lvl99/edaha" target="_blank" rel="noopener noreferrer">Fork on Github</a>
+    &middot;
+    <a href="https://checkout.revolut.com/pay/418c2132-acd0-4365-a22a-2df20b385097" target="_blank" rel="noopener noreferrer">Donate</a>
+  </p>
+      </footer>
+
+  <script>
+    // Show the theme chosen with the theme switcher (see /theme-switcher.js) before the page appears
+    try {
+      const theme = localStorage.getItem("edaha-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <script src="/theme-switcher.js" defer></script>
+  </body>
+</html>

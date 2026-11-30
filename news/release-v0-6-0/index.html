@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release v0.6.0 | edaha.md</title>
+    <meta name="description" content="edaha.md v0.6.0 has been released, with a shared files folder that any article can use, and an editor that moves files and resolves name clashes! Added The shared files folder ( files/ ) holds files…" />
+
+
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body class="news ">
+  <header class="site-header">
+    <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
+  </header>
+
+  <button type="button" class="theme-switcher">
+    <span class="visually-hidden">Change site theme</span>
+  </button>
+
+
+      <div class="site-content">
+        <main class="site-main">
+  <nav class="site-breadcrumb" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="/">Home</a></li>
+<li><a href="/news/">News</a></li>
+<li><a href="/news/release-v0-6-0/" aria-current="page">Release v0.6.0</a></li>
+    </ul>
+  </nav>
+
+<article>
+  <h1 class="article-title">Release v0.6.0</h1>
+
+  <div class="article-body">
+      <p><strong>edaha.md</strong> v0.6.0 has been released, with a shared files folder that any article can use, and an editor that moves files and resolves name clashes!</p>
+<h2 id="added">Added</h2>
+<ul>
+<li>The shared files folder (<code>files/</code>) holds files any article can use by their path, e.g. <code>/files/2026/11/photo.jpg</code>.</li>
+<li>The <code>files</code> setting can host shared files at another address, and copies them into their own folder to upload there.</li>
+<li><code>files.uploadTo</code> puts the editor’s uploads in the article’s folder, the shared files folder, or its year and month folder.</li>
+<li>Templates get the shared files’ address as <code>site.files.url</code> and <code>site.files.path</code>.</li>
+<li>Attachments can have a <code>description</code>.</li>
+<li>The editor’s file browser shows shared files, uploads files, and moves files between articles and the shared files folder.</li>
+<li>The editor’s <strong>Resolve file conflict</strong> dialog lets you rename, overwrite or cancel when a file’s name is taken.</li>
+<li>The editor’s file browser shows thumbnails, and images are shown on a checkerboard.</li>
+<li>The editor’s preview has an <strong>Output</strong> select for templates that output other files, e.g. JSON.</li>
+<li>The docs explain <a href="https://edaha.md/docs/04-articles/#shared-files">shared files</a> and <a href="https://edaha.md/docs/09-wysiwyg-editor/#where-uploads-go">where uploads go</a>.</li>
+</ul>
+<h2 id="changed">Changed</h2>
+<ul>
+<li>The editor’s preview uses the article’s own template.</li>
+</ul>
+
+  </div>
+
+</article>
+        </main>
+
+<aside>
+  <dl>
+    <dt>Date</dt>
+    <dd><time datetime="2026-11-24T17:00:00.000Z">24 November 2026</time></dd>
+  </dl>
+</aside>
+      </div>
+
+      <footer class="site-footer">
+  <nav aria-label="Sections">
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+<a href="/news/">News</a><a href="/docs/">Documentation</a>    <a href="mailto:edaha@lvl99.com">Contact</a>
+  </nav>
+
+  <p class="colophon">
+    <a href="/">edaha.md <span class="leaf-device"></span></a>
+    &middot;
+    Created by <a href="https://www.lvl99.com" target="_blank" rel="noopener noreferrer">LVL99</a>
+    &middot;
+    <a href="https://github.com/lvl99/edaha" target="_blank" rel="noopener noreferrer">Fork on Github</a>
+    &middot;
+    <a href="https://checkout.revolut.com/pay/418c2132-acd0-4365-a22a-2df20b385097" target="_blank" rel="noopener noreferrer">Donate</a>
+  </p>
+      </footer>
+
+  <script>
+    // Show the theme chosen with the theme switcher (see /theme-switcher.js) before the page appears
+    try {
+      const theme = localStorage.getItem("edaha-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <script src="/theme-switcher.js" defer></script>
+  </body>
+</html>

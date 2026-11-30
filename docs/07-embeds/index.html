@@ -324,7 +324,7 @@ const chart = {
   },
 };
 </code></pre>
-<p>Your layout template needs <code>{% embedHead %}</code> before <code>&lt;/head&gt;</code> and <code>{% embedFoot %}</code> before <code>&lt;/body&gt;</code> for these to show; the default theme’s <code>layouts/html.njk</code> has both. See <a href="/docs/05-templating/#embed-tags">Templating</a>.</p>
+<p>Your layout template needs <code>{% embedHead %}</code> before <code>&lt;/head&gt;</code> and <code>{% embedFoot %}</code> before <code>&lt;/body&gt;</code> for these to show; the default theme’s <code>layouts/html.njk</code> has both. They’re only added to HTML pages, not to feeds or JSON files. See <a href="/docs/05-templating/#embed-tags">Templating</a>.</p>
 <h3 id="adding-it-to-your-site">Adding it to your site</h3>
 <p>Publish it as a package and list its name under <code>plugins</code>, or give the plugin itself in a JavaScript config file:</p>
 <pre><code class="language-js">// edaha.config.mjs

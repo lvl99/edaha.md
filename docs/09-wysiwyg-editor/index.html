@@ -79,10 +79,10 @@
 <p>Someone who manages the project starts the editor on your computer (see <a href="#starting-the-editor">Starting the editor</a>). Then open <a href="http://127.0.0.1:5180">http://127.0.0.1:5180</a> in your browser.</p>
 <p>The editor only works on your own computer: nobody else can see it or use it.</p>
 <p>The editor fills the window in three columns, each scrolling on its own: the list of articles, the article’s title and body, and its buttons and settings.</p>
-<p>On a phone or a narrow window, the list of articles opens from the menu button at the top, and <strong>Save</strong>, <strong>Reset…</strong> and <strong>Delete…</strong> sit in a bar at the bottom of the screen. Its <strong>︽</strong> button opens the article’s settings over the whole screen; <strong>︾</strong> or Escape closes them.</p>
+<p>On a phone or a narrow window, the list of articles opens from the menu button at the top, and <strong>Save</strong>, <strong>Reset</strong> and <strong>Delete</strong> sit in a bar at the bottom of the screen. Its <strong>︽</strong> button opens the article’s settings over the whole screen; <strong>︾</strong> or Escape closes them.</p>
 <p>On a wider window, <strong>Focus mode</strong> (the button at the top right of the title) hides the list of articles and the settings in the same way, keeping the title and body in the middle of the window, at most 900px wide. Choose it again to show them beside the article. Focus mode is off each time you open the editor.</p>
 <h2 id="finding-articles">Finding articles</h2>
-<p>When the editor opens (or you choose <strong>Home</strong> or <strong>edaha.md</strong> at the top of the list), the welcome prompt in the middle offers to <strong>Write a new article</strong> or <strong>edit an existing one</strong> (which opens the article browser), and shows the 6 most recently changed articles; pick one to open it. When there are more, <strong>Open article browser</strong> opens the article browser.</p>
+<p>When the editor opens (or you choose <strong>Home</strong> or <strong>edaha.md</strong> at the top of the list), the welcome prompt in the middle offers to <strong>Write a new article</strong> or <strong>Edit an existing one</strong> (which opens the article browser), and shows the 6 most recently changed articles; pick one to open it. When there are more, <strong>Show all</strong> opens the article browser.</p>
 <p>The list of articles shows the 5 most recently changed articles of each type, including drafts. Pick an article to open it. When a type has more, <strong>Show all</strong> opens them all in the article browser.</p>
 <p>To find any other article:</p>
 <ul>
@@ -97,8 +97,8 @@
 <li>Write in the <strong>Body</strong>. The toolbar’s buttons format your text. Each shows an icon; point at it to see its name:
 <ul>
 <li><strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong>, <strong>Strikethrough</strong>, <strong>Small</strong> and <strong>Big</strong> text;</li>
-<li><strong>Link</strong>, <strong>Heading</strong> and <strong>Subheading</strong>;</li>
-<li><strong>Bullet list</strong>, <strong>Numbered list</strong>, <strong>Quote</strong> and <strong>Code</strong>;</li>
+<li><strong>Link</strong>, <strong>Main heading</strong> (H1), <strong>Heading</strong> (H2) and <strong>Subheading</strong> (H3);</li>
+<li><strong>Bullet list</strong>, <strong>Numbered list</strong>, <strong>Quote</strong>, <strong>Code</strong> and <strong>Horizontal rule</strong> (a line across the page, written as <code>---</code>, after the selection);</li>
 <li><strong>Details</strong>: a block readers can open and close;</li>
 <li><strong>Image URL</strong>, <strong>Upload image</strong>, <strong>Choose file</strong> and <strong>Table</strong>, with <strong>Add row</strong>, <strong>Add column</strong>, <strong>Remove row</strong>, <strong>Remove column</strong> and <strong>Remove table</strong> while you are in a table;</li>
 <li>a button for each of the site’s <a href="/docs/07-embeds/">embeds</a>, e.g. <strong>YouTube video</strong> or <strong>MermaidJS diagram</strong>: paste or write its content (e.g. a video’s address; some embeds, e.g. a table of contents, can be added without any), and set its options, if it has any (e.g. the Bandcamp player’s layout), below the content. Options show their defaults, and options that don’t apply to the others’ values are hidden. If the content or options aren’t right for that kind of embed, the dialog says why before adding it. The body shows the embed as the website will; its <strong>Edit</strong> button (or its kind’s toolbar button, while it is selected) changes it. An embed that isn’t valid lists why in the body, and the website leaves it out. An embed’s kind can’t be changed: remove it and add another. One whose kind the site has no plugin for can only be removed, or changed in the <strong>Markdown</strong> tab;</li>
@@ -108,8 +108,8 @@
 </li>
 <li>Choose <strong>Save</strong>.</li>
 </ol>
-<p>Selecting text also shows a small toolbar just above it, with <strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong>, <strong>Strikethrough</strong>, <strong>Link</strong>, <strong>Heading 1</strong>, <strong>Heading 2</strong> and <strong>Heading 3</strong>. It doesn’t show for code or raw text, which can’t be formatted. From the keyboard, press Tab to move from the selected text into it, and Escape to go back to the text. Underlined text is saved as HTML (<code>&lt;u&gt;</code>), as Markdown has none, and struck-through text as <code>~~text~~</code>. The article’s title is its page’s main heading, so use <strong>Heading 1</strong> in the body sparingly.</p>
-<p><strong>Upload image</strong> saves the image into the article’s folder, so it needs the article to be saved first.</p>
+<p>Selecting text also shows a small toolbar just above it, with <strong>Bold</strong>, <strong>Italic</strong>, <strong>Underline</strong>, <strong>Strikethrough</strong>, <strong>Link</strong>, <strong>Heading 1</strong>, <strong>Heading 2</strong> and <strong>Heading 3</strong>. It doesn’t show for code or raw text, which can’t be formatted. From the keyboard, press Tab to move from the selected text into it, and Escape to go back to the text. Underlined text is saved as HTML (<code>&lt;u&gt;</code>), as Markdown has none, and struck-through text as <code>~~text~~</code>. The article’s title is its page’s main heading, so use <strong>Heading 1</strong> in the body sparingly. Each heading shows its ID after it (e.g. <code>#intro</code>), as your website gives it; choose it to copy the link to the heading, e.g. for a link elsewhere in the article.</p>
+<p><strong>Upload image</strong> saves the image where your website’s <a href="/docs/03-configuration/#files"><code>files.uploadTo</code></a> says: into the article’s folder (which needs the article to be saved first), or into the shared files folder (at any time). See <a href="#where-uploads-go">Where uploads go</a>.</p>
 <p><strong>Choose file</strong> opens the file browser (see <a href="#managing-files">Managing files</a>) to choose a file you have already uploaded, in any article. An image is shown in the body; any other file is linked, from the text you selected or named after the file.</p>
 <h2 id="settings">Settings</h2>
 <p>The settings are in groups you can open and close: <strong>Info</strong> (type, status, slug, date and author), <strong>Categorise</strong> (tags), <strong>Customise</strong> (excerpt and template), <strong>Files</strong> (thumbnail, attachments and the article’s files) and <strong>Custom</strong> (custom settings). Your website may add groups of its own. A group’s heading is marked <code>*</code> when a setting in it has changed, and ⚠️ when one isn’t valid; a group with an invalid setting opens.</p>
@@ -152,10 +152,10 @@
 </tr>
 </tbody>
 </table>
-<p>The form also has the <strong>Author</strong> (name, email address and homepage), <strong>Tags</strong>, and <strong>Attachments</strong>: files to download, uploaded with <strong>Upload file</strong>, chosen with <strong>Choose existing file…</strong>, or linked by address. Uploads need the article to be saved first. The thumbnail can also be chosen with <strong>Choose existing file…</strong>.</p>
+<p>The form also has the <strong>Author</strong> (name, email address and homepage), <strong>Tags</strong>, and <strong>Attachments</strong>: files to download, chosen or uploaded with <strong>Choose or upload file</strong>, or linked by address. The thumbnail is chosen or uploaded the same way. Uploads into the article’s folder need the article to be saved first.</p>
 <p>Changing an article’s type or slug moves it, with all its files.</p>
 <h2 id="custom-settings">Custom settings</h2>
-<p>If your website defines <a href="/docs/03-configuration/#metadata">custom settings</a>, such as a featured image or a rating, the ones the article’s type uses are in the groups your website puts them in, or in <strong>Custom</strong>. Lists have <strong>Add</strong> and <strong>Delete</strong> buttons, and file fields upload into the article’s folder (once it’s saved), or choose an existing file with <strong>Choose existing file…</strong>.</p>
+<p>If your website defines <a href="/docs/03-configuration/#metadata">custom settings</a>, such as a featured image or a rating, the ones the article’s type uses are in the groups your website puts them in, or in <strong>Custom</strong>. Lists have <strong>Add</strong> and <strong>Delete</strong> buttons, and file fields are set with <strong>Choose or upload file</strong>, which opens the file browser to choose a file or upload one where uploads go (see <a href="#where-uploads-go">Where uploads go</a>).</p>
 <p>When you leave a field, the editor checks its value. A problem shows above the field, and a message says some values aren’t valid. The article can’t be saved until they are fixed. Settings the article’s type doesn’t use, or that nobody defined (e.g. after a custom setting was removed from the config file), are listed in <strong>Custom</strong>, marked ⚠️. They are kept in the article unless you choose <strong>Remove</strong> beside one and save.</p>
 <p>When the editor opens, <strong>Needs attention</strong> on the welcome prompt lists articles with problems in their settings. In the article browser, <strong>Problems</strong> shows only articles with errors, warnings or either.</p>
 <h2 id="checking-your-work">Checking your work</h2>
@@ -163,24 +163,49 @@
 <ul>
 <li><strong>WYSIWYG</strong>: the rich text editor.</li>
 <li><strong>Markdown</strong>: the body as Markdown, if you’d like to edit it directly. Its toolbar has the same buttons, which write Markdown for you, or HTML where Markdown has nothing for it (underlined, small and big text, and details blocks). Cmd+Z (Ctrl+Z on Windows and Linux) undoes them like typing.</li>
-<li><strong>Preview</strong>: the article as your website will show it, with its layout and styles. Drafts are shown as if published. <strong>Width</strong> shows it at full width, or at 900px, 600px or 320px wide (like a tablet, a small tablet or a phone), centred.</li>
+<li><strong>Preview</strong>: the article as your website will show it, with its own template (see <strong>Template</strong> in its settings), layout and styles. Drafts are shown as if published. <strong>Width</strong> shows it at full width, or at 900px, 600px or 320px wide (like a tablet, a small tablet or a phone), centred. When the article’s template outputs other files too (e.g. <code>single.json.njk</code> beside <code>single.njk</code>, see <a href="/docs/05-templating/">Templating</a>), <strong>Output</strong> shows each of them: HTML, or e.g. JSON as text, always at full width.</li>
 </ul>
 <h2 id="managing-files">Managing files</h2>
-<p>Choose <strong>Files</strong> (beside <strong>All articles</strong>) to see every file in your articles’ folders. Search their names, filter by <strong>Type</strong> (image, document, archive, video, audio or other) and <strong>Article type</strong>, and choose a column’s heading to sort by it, as in the article browser. <strong>Name</strong> opens the file, and <strong>Location</strong> opens its article in a new tab.</p>
-<p>Each file has three buttons:</p>
+<p>Choose <strong>Files</strong> (beside <strong>All articles</strong>) to see every file in your articles’ folders and the <a href="/docs/04-articles/#shared-files">shared files folder</a>, each with a thumbnail: images are shown on a checkerboard, so their transparent parts show, and other files as an icon for their type. Search their names, filter by <strong>Type</strong> (image, document, archive, video, audio or other) and <strong>Article type</strong> (<strong>Shared files</strong> for the shared files folder), and choose a column’s heading to sort by it, as in the article browser. <strong>Name</strong> opens the file in a new tab, and <strong>Location</strong> opens its article in the editor (or in a new tab, if you hold cmd or ctrl as you choose it); shared files show their folder, e.g. <code>Shared files/2026/11</code>.</p>
+<p><strong>Upload file</strong> uploads files where uploads go (see <a href="#where-uploads-go">Where uploads go</a>). When they go into articles’ folders, they go into the open article’s folder; if no article is open, choose one in the article browser first.</p>
+<p>Each file has these buttons:</p>
 <ul>
-<li><strong>Copy URL</strong> copies the file’s address on your website, e.g. <code>/news/welcome/photo.jpg</code>, to paste into an article.</li>
+<li><strong>Copy URL</strong> copies the file’s address on your website, e.g. <code>/news/welcome/photo.jpg</code> or <code>/files/2026/11/photo.jpg</code>, to paste into an article.</li>
+<li><strong>Rename…</strong> renames a file in its current folder.</li>
+<li><strong>Move to shared files</strong> moves a file into a shared subfolder you enter, creating it if needed; leave it empty for the top of the shared files folder.</li>
+<li><strong>Move to an article…</strong> moves the file into the folder of an article you choose in the article browser.</li>
 <li><strong>Replace…</strong> swaps the file for another you choose. If the new file has another name, every article that shows or links to the old file is changed to use the new one.</li>
 <li><strong>Delete…</strong> deletes the file after asking you. Articles that show it no longer do, links to it keep their text, and it is removed from thumbnails and attachments.</li>
 </ul>
-<p>When you choose an existing file for an article, the file browser opens as <strong>Choose a file</strong>, with a <strong>Choose</strong> button beside each file; fields that only take images show images first. A file in the article’s own folder is referred to by its name, and a file from another article by its address on your website.</p>
-<p>The editor finds a file’s uses in article bodies, thumbnails and attachments: by its name in its own article, and by its address in any article.</p>
+<p>Moving a file changes every article that uses it: the article it moves into refers to it by its name, and the others by its new address on your website (keeping the website’s full address, or the shared files’ <code>files.url</code>, where they used one).
+Renaming a file updates its references the same way. On narrow screens the file browser shows a card for each file.</p>
+<p>When you choose a file for an article (e.g. with a file field’s <strong>Choose or upload file</strong>), the file browser opens as <strong>Choose a file</strong>, with a <strong>Choose</strong> button beside each file; fields that only take images show images first. <strong>Upload file</strong> uploads a new file there, to then choose it. A file in the article’s own folder is referred to by its name, and any other file by its address on your website.</p>
+<p>The editor finds a file’s uses in article bodies, thumbnails, attachments and custom settings: by its name in its own article, and by its address in any article.</p>
+<h3 id="where-uploads-go">Where uploads go</h3>
+<p>Your website’s <a href="/docs/03-configuration/#files"><code>files.uploadTo</code></a> says where uploads go:</p>
+<ul>
+<li><code>article</code> (the default): the article’s own folder, once the article is saved.</li>
+<li><code>files</code>: the top of the shared files folder.</li>
+<li><code>files-by-date</code>: the shared files folder’s folder for the year and month of the upload, e.g. <code>files/2026/11/</code>.</li>
+</ul>
+<p>Articles refer to a file uploaded into their own folder by its name, and to a shared file by its address, e.g. <code>/files/2026/11/photo.jpg</code>.</p>
+<h3 id="file-conflicts">File conflicts</h3>
+<p>If a file you upload or move has the same name as a file already where it’s going, <strong>Resolve file conflict</strong> shows both: the incoming file, an arrow, and the existing file, each with a preview, its name in a text box, its type and its size. You can:</p>
+<ul>
+<li><strong>Rename</strong> the incoming file: type another name in its box and choose <strong>Rename</strong> under it.</li>
+<li><strong>Rename</strong> the existing file: type another name in its box and choose <strong>Rename</strong> under it. Articles that use it are changed to its new name, then the incoming file is saved.</li>
+<li><strong>Overwrite…</strong> the existing file with the incoming one, after you confirm with <strong>Yes, overwrite</strong> (or <strong>No, cancel</strong>).</li>
+<li><strong>Cancel</strong> to leave both files as they are.</li>
+</ul>
+<p>If the new name is taken too, the dialog shows that conflict next.</p>
+<p>When uploading multiple files, <strong>Skip all conflicts</strong> skips the current and later conflicting files in that upload. <strong>Overwrite all conflicts…</strong> asks for confirmation before overwriting the current and later conflicts; other files are still uploaded. Rename choices apply to one conflict at a time.</p>
 <h2 id="saving-resetting-and-deleting">Saving, resetting and deleting</h2>
 <ul>
 <li><strong>Save</strong> writes your changes. Saving also tidies the file’s Markdown.</li>
-<li><strong>Reset…</strong> goes back to how the article was last saved.</li>
-<li><strong>Delete…</strong> deletes the article and all its files, after asking you.</li>
+<li><strong>Reset</strong> goes back to how the article was last saved.</li>
+<li><strong>Delete</strong> deletes the article and all its files, after asking you.</li>
 </ul>
+<p>Choose the arrow beside <strong>Save</strong>, then <strong>Save &amp; Publish</strong>, to publish the saved article. A dialog shows build and publishing progress; <strong>View publishing log</strong> lists each generated and published file. The log follows new entries unless you scroll up to read earlier ones.</p>
 <p>If you open another article or start a new one with changes that aren’t saved, the editor asks whether to save them first. Your browser also warns you before you close the page with unsaved changes.</p>
 <h2 id="for-developers">For developers</h2>
 <h3 id="starting-the-editor">Starting the editor</h3>
@@ -269,133 +294,122 @@
   </script>
   <script src="/theme-switcher.js" defer></script>
 <script type="module">
-  await (async (
-  doc          ,
-  loadShiki                      ,
-  themes                     ,
-  icons                   ,
-)                => {
-  for (const group of doc.querySelectorAll             (
-    ".codehighlight[data-tabs]",
-  )) {
-    const blocks = [
-      ...group.querySelectorAll             (":scope > .codehighlight-block"),
-    ];
-    const tabList = doc.createElement("div");
-    tabList.className = "codehighlight-tabs";
-    tabList.setAttribute("role", "tablist");
-    tabList.setAttribute("aria-label", "Code examples");
-    const tabs = blocks.map((block) => {
-      // Blocks in tabs always have labels
-      const label = block.querySelector(".codehighlight-label")               ;
-      const tab = doc.createElement("button");
-      tab.type = "button";
-      tab.id = `${block.id}-tab`;
-      tab.className = "codehighlight-tab";
-      tab.textContent = label.textContent;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", block.id);
-      block.setAttribute("role", "tabpanel");
-      block.setAttribute("aria-labelledby", tab.id);
-      label.hidden = true;
-      tabList.append(tab);
-      return tab;
-    });
-    const select = (index        , focus         ) =>
-      tabs.forEach((tab, i) => {
-        const selected = i === index;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        (blocks[i]               ).hidden = !selected;
-        if (selected && focus) tab.focus();
-      });
-    tabList.addEventListener("click", (event) => {
-      const index = tabs.indexOf(
-        (event.target               ).closest("button")                     ,
-      );
-      if (index >= 0) select(index, false);
-    });
-    tabList.addEventListener("keydown", (event) => {
-      const index = tabs.indexOf(doc.activeElement                     );
-      const keys                         = {
-        ArrowRight: index + 1,
-        ArrowLeft: index - 1,
-        Home: 0,
-        End: tabs.length - 1,
-      };
-      const next = keys[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select((next + tabs.length) % tabs.length, true);
-    });
-    group.prepend(tabList);
-    select(0, false);
-  }
-
-  for (const block of doc.querySelectorAll             (
-    ".codehighlight[data-copy-button] .codehighlight-block",
-  )) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "codehighlight-copy";
-    // An icon button, named for screen readers and by its tooltip
-    const show = (label        , icon        ) => {
-      button.title = label;
-      button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
-    };
-    show("Copy code", icons.copy);
-    const status = doc.createElement("span");
-    status.className = "codehighlight-hidden";
-    status.setAttribute("role", "status");
-    const view = doc.defaultView          ;
-    let reset                    ;
-    button.addEventListener("click", async () => {
-      try {
-        await view.navigator.clipboard.writeText(
-          String((block.querySelector("code")               ).textContent),
-        );
-        show((status.textContent = "Copied"), icons.copied);
-      } catch {
-        show((status.textContent = "Couldn't copy"), icons.failed);
-      }
-      // Ready to copy again after a moment
-      view.clearTimeout(reset);
-      reset = view.setTimeout(() => {
-        show("Copy code", icons.copy);
-        status.textContent = "";
-      }, 2000);
-    });
-    (block.querySelector("pre")                  ).before(button, status);
-  }
-
-  const highlighted = [
-    ...doc.querySelectorAll             (
-      ".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]",
-    ),
-  ];
-  if (!highlighted.length) return;
-  let shiki       ;
-  try {
-    shiki = await loadShiki();
-  } catch {
-    return;
-  }
-  for (const block of highlighted) {
-    const pre = block.querySelector("pre")                  ;
-    try {
-      const template = doc.createElement("template");
-      template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
-        lang: block.dataset.language          ,
-        themes,
-        defaultColor: false,
-      });
-      const code = template.content.querySelector("code")               ;
-      pre.classList.add("shiki");
-      pre.replaceChildren(code);
-    } catch {
-      // Left as it is
+  await (async (doc, loadShiki, themes, icons) => {
+    for (const group of doc.querySelectorAll(".codehighlight[data-tabs]")) {
+        const blocks = [
+            ...group.querySelectorAll(":scope > .codehighlight-block"),
+        ];
+        const tabList = doc.createElement("div");
+        tabList.className = "codehighlight-tabs";
+        tabList.setAttribute("role", "tablist");
+        tabList.setAttribute("aria-label", "Code examples");
+        const tabs = blocks.map((block) => {
+            // Blocks in tabs always have labels
+            const label = block.querySelector(".codehighlight-label");
+            const tab = doc.createElement("button");
+            tab.type = "button";
+            tab.id = `${block.id}-tab`;
+            tab.className = "codehighlight-tab";
+            tab.textContent = label.textContent;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", block.id);
+            block.setAttribute("role", "tabpanel");
+            block.setAttribute("aria-labelledby", tab.id);
+            label.hidden = true;
+            tabList.append(tab);
+            return tab;
+        });
+        const select = (index, focus) => tabs.forEach((tab, i) => {
+            const selected = i === index;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            blocks[i].hidden = !selected;
+            if (selected && focus)
+                tab.focus();
+        });
+        tabList.addEventListener("click", (event) => {
+            const index = tabs.indexOf(event.target.closest("button"));
+            if (index >= 0)
+                select(index, false);
+        });
+        tabList.addEventListener("keydown", (event) => {
+            const index = tabs.indexOf(doc.activeElement);
+            const keys = {
+                ArrowRight: index + 1,
+                ArrowLeft: index - 1,
+                Home: 0,
+                End: tabs.length - 1,
+            };
+            const next = keys[event.key];
+            if (next === undefined)
+                return;
+            event.preventDefault();
+            select((next + tabs.length) % tabs.length, true);
+        });
+        group.prepend(tabList);
+        select(0, false);
     }
-  }
+    for (const block of doc.querySelectorAll(".codehighlight[data-copy-button] .codehighlight-block")) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = "codehighlight-copy";
+        // An icon button, named for screen readers and by its tooltip
+        const show = (label, icon) => {
+            button.title = label;
+            button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
+        };
+        show("Copy code", icons.copy);
+        const status = doc.createElement("span");
+        status.className = "codehighlight-hidden";
+        status.setAttribute("role", "status");
+        const view = doc.defaultView;
+        let reset;
+        button.addEventListener("click", async () => {
+            try {
+                await view.navigator.clipboard.writeText(String(block.querySelector("code").textContent));
+                show((status.textContent = "Copied"), icons.copied);
+            }
+            catch {
+                show((status.textContent = "Couldn't copy"), icons.failed);
+            }
+            // Ready to copy again after a moment
+            view.clearTimeout(reset);
+            reset = view.setTimeout(() => {
+                show("Copy code", icons.copy);
+                status.textContent = "";
+            }, 2000);
+        });
+        block.querySelector("pre").before(button, status);
+    }
+    const highlighted = [
+        ...doc.querySelectorAll(".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]"),
+    ];
+    if (!highlighted.length)
+        return;
+    let shiki;
+    try {
+        shiki = await loadShiki();
+    }
+    catch {
+        return;
+    }
+    for (const block of highlighted) {
+        const pre = block.querySelector("pre");
+        try {
+            const template = doc.createElement("template");
+            template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
+                lang: block.dataset.language,
+                themes,
+                defaultColor: false,
+            });
+            const code = template.content.querySelector("code");
+            pre.classList.add("shiki");
+            pre.replaceChildren(code);
+        }
+        catch {
+            // Left as it is
+        }
+    }
 })(document, () => import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/+esm"), {"light":"github-light","dark":"github-dark"}, {"copy":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\"><path d=\"M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z\"/></svg>","copied":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">✅</span>","failed":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">🙅</span>"});
 </script>  </body>
 </html>

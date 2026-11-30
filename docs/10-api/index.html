@@ -105,7 +105,7 @@
 </tbody>
 </table>
 <div class="embed embed-toc"><h1 id="contents">Contents</h1>
-<nav aria-label="Table of contents"><ol role="list"><li><span class="toc-marker">1.</span> <a href="#build">Build</a><ol role="list"><li><span class="toc-marker">1.1.</span> <a href="#how-a-build-works">How a build works</a></li><li><span class="toc-marker">1.2.</span> <a href="#buildsite-options">buildSite options</a></li><li><span class="toc-marker">1.3.</span> <a href="#reading-the-config-file">Reading the config file</a></li><li><span class="toc-marker">1.4.</span> <a href="#themes">Themes</a></li><li><span class="toc-marker">1.5.</span> <a href="#embed-plugins">Embed plugins</a></li><li><span class="toc-marker">1.6.</span> <a href="#the-command-line">The command line</a></li></ol></li><li><span class="toc-marker">2.</span> <a href="#editor">Editor</a><ol role="list"><li><span class="toc-marker">2.1.</span> <a href="#starteditor-options">startEditor options</a></li><li><span class="toc-marker">2.2.</span> <a href="#serving-it-yourself">Serving it yourself</a></li><li><span class="toc-marker">2.3.</span> <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a></li></ol></li></ol></nav></div>
+<nav aria-label="Table of contents"><ol role="list"><li><span class="toc-marker">1.</span> <a href="#build">Build</a><ol role="list"><li><span class="toc-marker">1.1.</span> <a href="#how-a-build-works">How a build works</a></li><li><span class="toc-marker">1.2.</span> <a href="#buildsite-options">buildSite options</a></li><li><span class="toc-marker">1.3.</span> <a href="#checking-templates">Checking templates</a></li><li><span class="toc-marker">1.4.</span> <a href="#reading-the-config-file">Reading the config file</a></li><li><span class="toc-marker">1.5.</span> <a href="#changing-the-config-file">Changing the config file</a></li><li><span class="toc-marker">1.6.</span> <a href="#themes">Themes</a></li><li><span class="toc-marker">1.7.</span> <a href="#embed-plugins">Embed plugins</a></li><li><span class="toc-marker">1.8.</span> <a href="#the-command-line">The command line</a></li></ol></li><li><span class="toc-marker">2.</span> <a href="#editor">Editor</a><ol role="list"><li><span class="toc-marker">2.1.</span> <a href="#starteditor-options">startEditor options</a></li><li><span class="toc-marker">2.2.</span> <a href="#serving-it-yourself">Serving it yourself</a></li><li><span class="toc-marker">2.3.</span> <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a></li></ol></li></ol></nav></div>
 <h2 id="build">Build</h2>
 <p><code>buildSite</code> builds a site, as <code>edaha build</code> does:</p>
 <div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-1-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { buildSite } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
@@ -130,6 +130,8 @@ templates --&gt; listPages
 pages --&gt; output[&quot;outputDir&quot;]
 listPages --&gt; output
 files[&quot;Articles&#39; files&quot;] --&gt; output
+shared[&quot;Shared files&quot;] --&gt; output
+shared -. &quot;with files.url&quot; .-&gt; filesOutput[&quot;files.outputDir&quot;]
 statics[&quot;Static files:&lt;br&gt;the site&#39;s over the theme&#39;s&quot;] --&gt; output
 output -. &quot;if set&quot; .-&gt; publish[&quot;publishDir&quot;]</pre></div>
 <ol>
@@ -137,7 +139,7 @@ output -. &quot;if set&quot; .-&gt; publish[&quot;publishDir&quot;]</pre></div>
 <li>Every folder in the articles folder is an article type, with its settings from the config file (or the defaults, with a warning).</li>
 <li>Each article’s <code>article.md</code> is read: its header settings are checked, its embed blocks are set aside for the pages that show them, and its Markdown becomes HTML. Drafts are checked but not built.</li>
 <li>Published articles are collected into lists: one for each type, and one for each tag and author within a type, as the types’ <code>generate</code> settings say.</li>
-<li>Each article page, list page and RSS feed is rendered with its template, then the embed blocks it shows are rendered by their plugins (sharing each embed’s state on the page) and the HTML its embeds need is added. Pages are written to <code>outputDir</code> with the articles’ files and the static files. If <code>publishDir</code> is set, everything is then copied there.</li>
+<li>Each article page, list page and RSS feed is rendered with its template, then the embed blocks it shows are rendered by their plugins (sharing each embed’s state on the page) and the HTML its embeds need is added. Pages are written to <code>outputDir</code> with the articles’ files, the static files and the shared files (at their path, e.g. <code>/files/</code>, or into <code>files.outputDir</code> when they are hosted at <code>files.url</code>). If <code>publishDir</code> is set, everything is then copied there.</li>
 </ol>
 <p>Templates are found in the site’s templates folder first, then in the default theme. A type’s own template (e.g. <code>templates/news/single.njk</code>) comes before the <code>article</code> ones, and an article can name another with its <code>template</code> setting. Every page template extends a layout:</p>
 <div class="embed embed-mermaidjs"><pre class="mermaid">flowchart LR
@@ -203,8 +205,30 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <td>Fetches data for embeds that need it, e.g. Bandcamp’s.</td>
 <td>The global <code>fetch</code></td>
 </tr>
+<tr>
+<td><code>dryRun</code></td>
+<td>Boolean</td>
+<td>Render every page without writing anything, and report pages that can’t be rendered in <code>problems</code> instead of stopping (see below).</td>
+<td><code>false</code></td>
+</tr>
+<tr>
+<td><code>outputDir</code></td>
+<td>String</td>
+<td>Build into this folder instead, e.g. a temporary folder to look at the website before publishing. See below.</td>
+<td>The config file’s <a href="/docs/03-configuration/#outputdir"><code>outputDir</code></a></td>
+</tr>
 </tbody>
 </table>
+<p>With <code>outputDir</code>, the website is built into that folder: any folder apart from the site’s source folders (the articles, templates, static files and shared files folders), and not the site folder or a folder it’s in, as it is emptied first. A relative folder is relative to the current folder. Nothing is copied into <code>publishDir</code>, and shared files hosted elsewhere (<code>files.url</code>) aren’t written, so the site’s own build and its published copy stay as they are:</p>
+<pre><code class="language-js">import { tmpdir } from &quot;node:os&quot;;
+import { join } from &quot;node:path&quot;;
+
+const preview = await buildSite({
+  siteDir: &quot;my-site&quot;,
+  outputDir: join(tmpdir(), &quot;my-site-preview&quot;),
+});
+// Serve preview.outputDir to look at the website
+</code></pre>
 <p><code>buildSite</code> resolves with:</p>
 <table>
 <thead>
@@ -223,6 +247,10 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <td>The absolute folder the files were copied into, if <code>publishDir</code> is set.</td>
 </tr>
 <tr>
+<td><code>filesOutputDir</code></td>
+<td>The absolute folder the shared files were copied into, if they are hosted at <code>files.url</code>.</td>
+</tr>
+<tr>
 <td><code>articles</code></td>
 <td>The built articles’ template data (published and unlisted).</td>
 </tr>
@@ -232,19 +260,36 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 </tr>
 </tbody>
 </table>
-<p>It rejects with an error that names the problem (and the config file or article) when the site can’t be built, e.g. a config setting is wrong, or a static file has the same path as an article’s file. Problems that don’t stop the build go to <code>logger.warn</code>.</p>
+<p>It rejects with an error that names the problem (and the config file or article) when the site can’t be built, e.g. a config setting is wrong, or a static file or shared file has the same path as an article’s file. Problems that don’t stop the build go to <code>logger.warn</code>.</p>
+<h3 id="checking-templates">Checking templates</h3>
+<p><code>checkSite</code> checks a site’s templates and its theme’s as <code>edaha check</code> does (see <a href="/docs/05-templating/#checking-templates">Templating</a>), without building. It takes <code>siteDir</code>, <code>configFile</code>, <code>themeDir</code> and <code>logger</code>, like <code>buildSite</code>, and resolves with a list of problems, empty when there are none. Each has the template’s <code>file</code> (an absolute path), its <code>line</code> and <code>column</code> (from 1; not given for problems with a whole file) and a <code>message</code>. <code>checkTemplates</code> checks template folders you give it (the site’s first, the theme’s last), and <code>formatProblem</code> writes a problem as <code>file:line:column message</code>, with the file relative to a folder. To also render every page, as <code>edaha check --render</code> does, call <code>buildSite</code> with <code>dryRun: true</code>: nothing is written (static and shared files aren’t copied), <code>files</code> lists the pages it rendered, and <code>problems</code> lists each render problem once, in the template it is in, with the first page it was found on:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-2-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { checkSite, formatProblem } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<span class="line"></span>
+<span class="line">const problems = await checkSite({ siteDir: &quot;my-site&quot; });</span>
+<span class="line">for (const problem of problems)</span>
+<span class="line">  console.error(formatProblem(problem, process.cwd()));</span></code></pre></div></div></div></div>
 <h3 id="reading-the-config-file">Reading the config file</h3>
 <p><code>loadSiteConfig</code> finds and reads a site’s config file as the build does, e.g. to read its settings in a script of your own:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-2-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { loadSiteConfig } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-3-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { loadSiteConfig } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const { configFile, siteDir, config } = await loadSiteConfig({</span>
 <span class="line">  siteDir: &quot;my-site&quot;,</span>
 <span class="line">});</span>
 <span class="line">console.log(`${config.name}: ${Object.keys(config.types).join(&quot;, &quot;)}`);</span></code></pre></div></div></div></div>
 <p>It takes <code>siteDir</code>, <code>configFile</code> and <code>logger</code>, like <code>buildSite</code>. Besides the config file, its folder and its settings, it gives <code>themeDir</code>: the folder of the theme named in the config file’s <code>theme</code>, or <code>undefined</code> for the default theme. The config helpers it uses are exported too: <code>findConfigFile</code> (which file would be used), <code>readConfigFile</code> (its raw settings) and <code>parseConfig</code> (check settings and fill in defaults; give it plugin objects, as it doesn’t load packages).</p>
+<h3 id="changing-the-config-file">Changing the config file</h3>
+<p><code>updateConfigFile</code> changes a config file’s top-level settings, e.g. from an app’s settings screen. A value sets a setting, and <code>undefined</code> removes it:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { updateConfigFile } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<span class="line"></span>
+<span class="line">const { config } = await updateConfigFile(&quot;my-site/edahaconfig.yml&quot;, {</span>
+<span class="line">  name: &quot;Notes&quot;,</span>
+<span class="line">  siteUrl: undefined,</span>
+<span class="line">});</span></code></pre></div></div></div></div>
+<p>YAML files keep their comments and layout, and JSON files keep their indentation. JavaScript files can’t be changed (it rejects; change them yourself). The changed settings are checked as <code>loadSiteConfig</code> checks them before the file is written, and the file is written to a temporary file and renamed, so it’s never half-written. It resolves with the site’s new config, like <code>loadSiteConfig</code>, and rejects, naming the file, if the settings can’t be used, leaving the file as it was. <code>changeConfigText</code> gives the changed text without reading or writing the file.</p>
+<p><code>CONFIG_FORM_SCHEMA</code> has the main settings (<code>name</code>, <code>description</code>, <code>siteUrl</code> and <code>theme</code>) as a JSON Schema with <a href="/docs/03-configuration/#metadata"><code>$edahaField</code>s</a>, so an app can show them as a form with <code>&lt;edaha-metadata-field&gt;</code> (see <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a>). <code>configFormProblems(values)</code> says what’s wrong with each field, as the editor’s metadata problems, and <code>configFormChanges(values)</code> turns the form’s values into changes for <code>updateConfigFile</code>: text is trimmed, and an empty optional field removes its setting.</p>
 <h3 id="themes">Themes</h3>
 <p><code>@lvl99dotcom/edaha.md/theme</code> has helpers for <a href="/docs/05-templating/#using-another-theme">themes</a>, e.g. for tools that manage them:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-3-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { readThemeInfo, resolveTheme, THEME_DIR } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { readThemeInfo, resolveTheme, THEME_DIR } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const themeDir = await resolveTheme(&quot;../themes/my-theme&quot;, &quot;my-site&quot;);</span>
 <span class="line">const { name, version, authors, isPackage } = await readThemeInfo(themeDir);</span></code></pre></div></div></div></div>
@@ -274,7 +319,7 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 </tr>
 <tr>
 <td><code>readThemeInfo(themeDir)</code></td>
-<td>A theme’s <code>name</code>, <code>description</code>, <code>version</code> and <code>authors</code>, from its <code>package.json</code> if it has one (then <code>isPackage</code> is <code>true</code>), else its <code>edahatheme.yml</code>, else just its folder’s name. Rejects, naming the file, if the file is invalid.</td>
+<td>A theme’s <code>name</code>, <code>description</code>, <code>version</code> and <code>authors</code>, from its <code>edahatheme.yml</code>, with its <code>package.json</code> filling in what that leaves out (or giving them all, without one), else just its folder’s name. <code>isPackage</code> is <code>true</code> when it has a <code>package.json</code>. Rejects, naming the file, if a file is invalid.</td>
 </tr>
 <tr>
 <td><code>parseThemeInfo(data, source)</code></td>
@@ -287,10 +332,10 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 </tbody>
 </table>
 <h3 id="embed-plugins">Embed plugins</h3>
-<p>The embed API (<code>EmbedPlugin</code>, <code>EmbedResolver</code>, <code>EMBED_PAGE_PARTS</code>, <code>embedBlock</code>, <code>splitEmbed</code>, <code>cachedFetch</code>, <code>isEmbedPlugin</code>, <code>loadPlugins</code> and <code>validationErrors</code>) is exported too. <code>EmbedResolver</code> renders embeds page by page: <code>replaceBlocks</code> puts placeholders for a page’s blocks in its Markdown, and <code>renderPage</code> renders them in the page’s HTML, with the HTML its embeds need in place of <code>EMBED_PAGE_PARTS</code> (the template data for <code>{% embedHead %}</code> and <code>{% embedFoot %}</code>). The fields’ <code>defaultValue</code>, <code>showWhen</code> and <code>hideWhen</code> are applied by <code>resolveFields</code>, from <code>@lvl99dotcom/edaha.md/generator/fields</code>. See <a href="/docs/07-embeds/#creating-your-own">Embeds</a> for how to write a plugin.</p>
+<p>The embed API (<code>EmbedPlugin</code>, <code>EmbedResolver</code>, <code>EMBED_PAGE_PARTS</code>, <code>embedBlock</code>, <code>splitEmbed</code>, <code>cachedFetch</code>, <code>isEmbedPlugin</code>, <code>loadPlugins</code> and <code>validationErrors</code>) is exported too. <code>EmbedResolver</code> renders embeds page by page: <code>replaceBlocks</code> puts placeholders for a page’s blocks in its Markdown, and <code>renderPage</code> renders them in the page’s HTML, with the HTML its embeds need in place of <code>EMBED_PAGE_PARTS</code> (the template data for <code>{% embedHead %}</code> and <code>{% embedFoot %}</code>). Give <code>renderPage</code> the page’s output extension (its fourth argument, <code>html</code> by default), so embeds in a JSON file are written as JSON text. The fields’ <code>defaultValue</code>, <code>showWhen</code> and <code>hideWhen</code> are applied by <code>resolveFields</code>, from <code>@lvl99dotcom/edaha.md/generator/fields</code>. See <a href="/docs/07-embeds/#creating-your-own">Embeds</a> for how to write a plugin.</p>
 <h3 id="the-command-line">The command line</h3>
 <p><code>runCli</code> runs the <code>edaha</code> command with its arguments, and resolves with its exit code. It takes the folder, environment and output to use, so it can run inside another tool:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { runCli } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { runCli } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const code = await runCli([&quot;build&quot;, &quot;--dir&quot;, &quot;my-site&quot;], {</span>
 <span class="line">  cwd: process.cwd(),</span>
@@ -300,7 +345,7 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <span class="line">});</span></code></pre></div></div></div></div>
 <h2 id="editor">Editor</h2>
 <p><code>startEditor</code>, from the editor package, starts the <a href="/docs/09-wysiwyg-editor/">article editor</a> on this computer, as <code>edaha editor</code> does:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
 <span class="line"></span>
 <span class="line">const editor = await startEditor({ siteDir: &quot;my-site&quot;, port: 5180 });</span>
 <span class="line">console.log(`Open ${editor.url}`);</span>
@@ -368,6 +413,12 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <td>The global <code>fetch</code></td>
 </tr>
 <tr>
+<td><code>frameAncestors</code></td>
+<td>String[]</td>
+<td>Other pages that may show its preview pages and embed frames in frames, e.g. an app’s page that shows <code>&lt;edaha-editor&gt;</code>: their origins, or <code>file:</code>.</td>
+<td>Only the editor’s own page</td>
+</tr>
+<tr>
 <td><code>clientDir</code></td>
 <td>String</td>
 <td>The folder with the editor page’s built files.</td>
@@ -384,7 +435,7 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <p><code>startEditor</code> resolves with the editor’s <code>url</code>, a <code>fetch</code> function that answers a <code>Request</code> without the network (see <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a>) and a <code>close</code> function, once it is listening. It rejects if the config file can’t be read, or the port is in use.</p>
 <h3 id="serving-it-yourself">Serving it yourself</h3>
 <p><code>createEditorServer</code> gives the editor as a <a href="https://hono.dev">Hono</a> app instead, without listening, e.g. to serve it with your own server or test it:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { createEditorServer } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-8-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { createEditorServer } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
 <span class="line"></span>
 <span class="line">const app = await createEditorServer({ siteDir: &quot;my-site&quot; });</span>
 <span class="line">const response = await app.request(&quot;/api/articles&quot;);</span>
@@ -392,7 +443,7 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <p>Its API only accepts changes from the editor page’s own address (<code>http://127.0.0.1:&lt;port&gt;</code>), so serve it there.</p>
 <h3 id="showing-the-editor-in-your-own-app">Showing the editor in your own app</h3>
 <p><code>@lvl99dotcom/edaha-editor/client</code> gives the editor’s page as a web component, <code>&lt;edaha-editor&gt;</code>, for an app’s own page (e.g. a desktop app). It’s defined when imported. It needs an editor server for the site (see <code>startEditor</code>), which it reaches with an <code>EditorApi</code>:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import &quot;@lvl99dotcom/edaha-editor/client/style.css&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-9-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import &quot;@lvl99dotcom/edaha-editor/client/style.css&quot;;</span>
 <span class="line">import { EdahaEditor, EditorApi } from &quot;@lvl99dotcom/edaha-editor/client&quot;;</span>
 <span class="line"></span>
 <span class="line">const editor = document.createElement(&quot;edaha-editor&quot;) as EdahaEditor;</span>
@@ -401,6 +452,7 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <span class="line">editor.setAttribute(&quot;hide-title&quot;, &quot;&quot;);</span>
 <span class="line">document.body.append(editor);</span></code></pre></div></div></div></div>
 <p>The stylesheet styles the editor and has edaha.md’s design tokens as CSS variables on <code>:root</code> (e.g. <code>--colour-text</code>, <code>--colour-link</code>, <code>--border-radius</code>), in light and dark, so the app’s page can use them too. Inside a shadow root, add the stylesheet to the shadow root as well, as <code>:root</code> rules don’t apply there (the variables still do).</p>
+<p>The editor is as tall as the window unless the app’s page gives it another height, e.g. to show it under the app’s own bar. Its overlays (the narrow layout’s article list and article settings, dialogs and messages) stay within it.</p>
 <table>
 <thead>
 <tr>
@@ -456,7 +508,9 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 </tr>
 </tbody>
 </table>
-<p>Preview pages and embed frames are still shown from the editor server, at its previews’ own address (<code>http://localhost:&lt;port&gt;</code>), so the app’s page must allow loading frames and images from it.</p>
+<p><code>&lt;edaha-metadata-field&gt;</code> (<code>EdahaMetadataField</code>) is the field the editor builds from a custom metadata value’s schema, for an app’s own forms, e.g. with <code>CONFIG_FORM_SCHEMA</code>. Give it a <code>path</code>, a <code>schema</code> (a JSON Schema with <code>$edahaField</code>s; an object’s properties become a group of fields), a <code>value</code> and any <code>problems</code>; it fires <code>metadata-change</code> with <code>{ path, value }</code> when a value changes (paths inside an object are joined with <code>/</code>, e.g. <code>settings/name</code>). Field titles, descriptions and info support sanitized Markdown and HTML as described in <a href="/docs/03-configuration/#metadata">metadata</a>. It renders without a shadow root, styled by the editor’s stylesheet.</p>
+<p>Preview pages and embed frames are still shown from the editor server, at its previews’ own address (<code>http://localhost:&lt;port&gt;</code>), so the app’s page must allow loading frames and images from it. They may only be shown in the editor’s own page unless <code>startEditor</code>’s <code>frameAncestors</code> names the app’s page too, by its origin (e.g. <code>http://localhost:5173</code>) or scheme (e.g. <code>file:</code> for a page loaded from a file).</p>
+<p>The editor checks custom settings’ values in the page with <a href="https://ajv.js.org/">ajv</a>, which compiles each check into code at runtime. If the app’s page has a content security policy that doesn’t allow that (without <code>'unsafe-eval'</code> in <code>script-src</code>), the editor has its server check them instead, so the page’s policy can stay strict.</p>
 
   </div>
 
@@ -522,133 +576,122 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
   await mermaid.run({ querySelector: ".embed-mermaidjs .mermaid" });
 </script>
 <script type="module">
-  await (async (
-  doc          ,
-  loadShiki                      ,
-  themes                     ,
-  icons                   ,
-)                => {
-  for (const group of doc.querySelectorAll             (
-    ".codehighlight[data-tabs]",
-  )) {
-    const blocks = [
-      ...group.querySelectorAll             (":scope > .codehighlight-block"),
-    ];
-    const tabList = doc.createElement("div");
-    tabList.className = "codehighlight-tabs";
-    tabList.setAttribute("role", "tablist");
-    tabList.setAttribute("aria-label", "Code examples");
-    const tabs = blocks.map((block) => {
-      // Blocks in tabs always have labels
-      const label = block.querySelector(".codehighlight-label")               ;
-      const tab = doc.createElement("button");
-      tab.type = "button";
-      tab.id = `${block.id}-tab`;
-      tab.className = "codehighlight-tab";
-      tab.textContent = label.textContent;
-      tab.setAttribute("role", "tab");
-      tab.setAttribute("aria-controls", block.id);
-      block.setAttribute("role", "tabpanel");
-      block.setAttribute("aria-labelledby", tab.id);
-      label.hidden = true;
-      tabList.append(tab);
-      return tab;
-    });
-    const select = (index        , focus         ) =>
-      tabs.forEach((tab, i) => {
-        const selected = i === index;
-        tab.setAttribute("aria-selected", String(selected));
-        tab.tabIndex = selected ? 0 : -1;
-        (blocks[i]               ).hidden = !selected;
-        if (selected && focus) tab.focus();
-      });
-    tabList.addEventListener("click", (event) => {
-      const index = tabs.indexOf(
-        (event.target               ).closest("button")                     ,
-      );
-      if (index >= 0) select(index, false);
-    });
-    tabList.addEventListener("keydown", (event) => {
-      const index = tabs.indexOf(doc.activeElement                     );
-      const keys                         = {
-        ArrowRight: index + 1,
-        ArrowLeft: index - 1,
-        Home: 0,
-        End: tabs.length - 1,
-      };
-      const next = keys[event.key];
-      if (next === undefined) return;
-      event.preventDefault();
-      select((next + tabs.length) % tabs.length, true);
-    });
-    group.prepend(tabList);
-    select(0, false);
-  }
-
-  for (const block of doc.querySelectorAll             (
-    ".codehighlight[data-copy-button] .codehighlight-block",
-  )) {
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "codehighlight-copy";
-    // An icon button, named for screen readers and by its tooltip
-    const show = (label        , icon        ) => {
-      button.title = label;
-      button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
-    };
-    show("Copy code", icons.copy);
-    const status = doc.createElement("span");
-    status.className = "codehighlight-hidden";
-    status.setAttribute("role", "status");
-    const view = doc.defaultView          ;
-    let reset                    ;
-    button.addEventListener("click", async () => {
-      try {
-        await view.navigator.clipboard.writeText(
-          String((block.querySelector("code")               ).textContent),
-        );
-        show((status.textContent = "Copied"), icons.copied);
-      } catch {
-        show((status.textContent = "Couldn't copy"), icons.failed);
-      }
-      // Ready to copy again after a moment
-      view.clearTimeout(reset);
-      reset = view.setTimeout(() => {
-        show("Copy code", icons.copy);
-        status.textContent = "";
-      }, 2000);
-    });
-    (block.querySelector("pre")                  ).before(button, status);
-  }
-
-  const highlighted = [
-    ...doc.querySelectorAll             (
-      ".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]",
-    ),
-  ];
-  if (!highlighted.length) return;
-  let shiki       ;
-  try {
-    shiki = await loadShiki();
-  } catch {
-    return;
-  }
-  for (const block of highlighted) {
-    const pre = block.querySelector("pre")                  ;
-    try {
-      const template = doc.createElement("template");
-      template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
-        lang: block.dataset.language          ,
-        themes,
-        defaultColor: false,
-      });
-      const code = template.content.querySelector("code")               ;
-      pre.classList.add("shiki");
-      pre.replaceChildren(code);
-    } catch {
-      // Left as it is
+  await (async (doc, loadShiki, themes, icons) => {
+    for (const group of doc.querySelectorAll(".codehighlight[data-tabs]")) {
+        const blocks = [
+            ...group.querySelectorAll(":scope > .codehighlight-block"),
+        ];
+        const tabList = doc.createElement("div");
+        tabList.className = "codehighlight-tabs";
+        tabList.setAttribute("role", "tablist");
+        tabList.setAttribute("aria-label", "Code examples");
+        const tabs = blocks.map((block) => {
+            // Blocks in tabs always have labels
+            const label = block.querySelector(".codehighlight-label");
+            const tab = doc.createElement("button");
+            tab.type = "button";
+            tab.id = `${block.id}-tab`;
+            tab.className = "codehighlight-tab";
+            tab.textContent = label.textContent;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-controls", block.id);
+            block.setAttribute("role", "tabpanel");
+            block.setAttribute("aria-labelledby", tab.id);
+            label.hidden = true;
+            tabList.append(tab);
+            return tab;
+        });
+        const select = (index, focus) => tabs.forEach((tab, i) => {
+            const selected = i === index;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+            blocks[i].hidden = !selected;
+            if (selected && focus)
+                tab.focus();
+        });
+        tabList.addEventListener("click", (event) => {
+            const index = tabs.indexOf(event.target.closest("button"));
+            if (index >= 0)
+                select(index, false);
+        });
+        tabList.addEventListener("keydown", (event) => {
+            const index = tabs.indexOf(doc.activeElement);
+            const keys = {
+                ArrowRight: index + 1,
+                ArrowLeft: index - 1,
+                Home: 0,
+                End: tabs.length - 1,
+            };
+            const next = keys[event.key];
+            if (next === undefined)
+                return;
+            event.preventDefault();
+            select((next + tabs.length) % tabs.length, true);
+        });
+        group.prepend(tabList);
+        select(0, false);
     }
-  }
+    for (const block of doc.querySelectorAll(".codehighlight[data-copy-button] .codehighlight-block")) {
+        const button = doc.createElement("button");
+        button.type = "button";
+        button.className = "codehighlight-copy";
+        // An icon button, named for screen readers and by its tooltip
+        const show = (label, icon) => {
+            button.title = label;
+            button.innerHTML = `${icon}<span class="codehighlight-hidden">${label}</span>`;
+        };
+        show("Copy code", icons.copy);
+        const status = doc.createElement("span");
+        status.className = "codehighlight-hidden";
+        status.setAttribute("role", "status");
+        const view = doc.defaultView;
+        let reset;
+        button.addEventListener("click", async () => {
+            try {
+                await view.navigator.clipboard.writeText(String(block.querySelector("code").textContent));
+                show((status.textContent = "Copied"), icons.copied);
+            }
+            catch {
+                show((status.textContent = "Couldn't copy"), icons.failed);
+            }
+            // Ready to copy again after a moment
+            view.clearTimeout(reset);
+            reset = view.setTimeout(() => {
+                show("Copy code", icons.copy);
+                status.textContent = "";
+            }, 2000);
+        });
+        block.querySelector("pre").before(button, status);
+    }
+    const highlighted = [
+        ...doc.querySelectorAll(".codehighlight[data-syntax-highlight] .codehighlight-block[data-language]"),
+    ];
+    if (!highlighted.length)
+        return;
+    let shiki;
+    try {
+        shiki = await loadShiki();
+    }
+    catch {
+        return;
+    }
+    for (const block of highlighted) {
+        const pre = block.querySelector("pre");
+        try {
+            const template = doc.createElement("template");
+            template.innerHTML = await shiki.codeToHtml(String(pre.textContent), {
+                lang: block.dataset.language,
+                themes,
+                defaultColor: false,
+            });
+            const code = template.content.querySelector("code");
+            pre.classList.add("shiki");
+            pre.replaceChildren(code);
+        }
+        catch {
+            // Left as it is
+        }
+    }
 })(document, () => import("https://cdn.jsdelivr.net/npm/shiki@4.6.0/+esm"), {"light":"github-light","dark":"github-dark"}, {"copy":"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 -960 960 960\" aria-hidden=\"true\"><path d=\"M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z\"/></svg>","copied":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">✅</span>","failed":"<span class=\"codehighlight-emoji\" aria-hidden=\"true\">🙅</span>"});
 </script>  </body>
 </html>

@@ -43,6 +43,7 @@
 <pre><code>Built 12 articles (48 files) into /my-project/build
 </code></pre>
 <p>Problems that would make a broken website stop the build with an error naming the file, e.g. an article without a date. Problems the website can live with are warnings, e.g. an embed that couldn’t be rendered.</p>
+<p>To find mistakes in your templates before building, e.g. in CI, run <code>npx edaha check</code>: it lists each problem by file and line, and exits with an error when there are any. <code>npx edaha check --render</code> also renders every page, without writing anything, to find errors that only show then (see <a href="/docs/05-templating/#checking-templates">Checking templates</a>).</p>
 <p>To add it to your project’s scripts, in <code>package.json</code>:</p>
 <pre><code class="language-json">{
   &quot;scripts&quot;: {
@@ -50,6 +51,11 @@
   }
 }
 </code></pre>
+<h3 id="building-into-another-folder">Building into another folder</h3>
+<p>To look at the website before publishing it, build it into another folder with <code>--output-dir</code>, e.g. a temporary one:</p>
+<pre><code class="language-sh">npx edaha build --output-dir /tmp/my-site-preview
+</code></pre>
+<p>The folder can be anywhere apart from your articles, templates, static files and shared files folders, and not your site folder or a folder it’s in, as it is emptied first. Your <code>outputDir</code> is left as it is, nothing is copied into <code>publishDir</code>, and shared files hosted elsewhere (<code>files.url</code>) aren’t written.</p>
 <h3 id="settings-that-affect-the-build">Settings that affect the build</h3>
 <table>
 <thead>
@@ -84,6 +90,9 @@
 <p>The website’s address can also come from the <code>SITE_URL</code> environment variable or the <code>--site-url</code> option, which take the place of <code>siteUrl</code>. That’s handy when the same site is built for a staging and a live address:</p>
 <pre><code class="language-sh">SITE_URL=https://staging.example.com npx edaha build
 </code></pre>
+<p>The <code>edaha</code> commands automatically load variables from a <code>.env</code> file in the site folder (or beside the config file when you use <code>--config</code>). Values already set in the shell take precedence. For example, put this in <code>.env</code> to set the address without adding it to the command:</p>
+<pre><code class="language-dotenv">SITE_URL=https://staging.example.com
+</code></pre>
 <h3 id="checking-it-locally">Checking it locally</h3>
 <p>The build folder is a complete website. Serve it with any static file server and open it in your browser:</p>
 <pre><code class="language-sh">npx serve build
@@ -96,6 +105,36 @@
 <li><strong>Next to another app:</strong> set <code>publishDir</code> to the app’s build folder, so the website is deployed with it. Use <code>reservedPaths</code> to keep articles off the app’s routes.</li>
 </ul>
 <p>edaha.md’s URLs start at the website’s root (e.g. <code>/site.css</code>, <code>/news/</code>), so publish the website at the root of its domain or sub-domain.</p>
+<h2 id="publishing-with-plugins">Publishing with plugins</h2>
+<p>Install a publisher package, add it to <code>plugins</code>, and configure named targets under <code>publish</code>:</p>
+<pre><code class="language-sh">edaha publish
+edaha publish --type page
+edaha publish --article &quot;page/home&quot;
+edaha publish --output production
+edaha publish --output &quot;production.sftp&quot;
+</code></pre>
+<p>Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.</p>
+<p>FTP and SFTP publishers upload up to five files at a time by default, using separate connections. Set <code>concurrentUploads</code> on a target to change the maximum number of connections. It must be a positive integer; use <code>1</code> for sequential uploads. The server must allow the configured number of connections.</p>
+<p>Publisher plugins can opt into parallel build and save items with <code>publish.concurrency</code>, either as a number or a function of the run context. The <code>beforeAll</code> hook receives the worker count as its third argument, and the item hook receives a zero-based worker index, which can identify resources reserved for that worker. Other publishers and delete runs remain sequential; cleanup waits for active items to finish.</p>
+<p>A publisher option can name its default environment variable with <code>$edahaField.env</code>. An explicitly configured value or <code>env</code> reference takes precedence; when the variable is absent, the option’s default is used if present. Options marked <code>$edahaField.sensitive</code> may only be supplied through environment variables, and cannot have literal defaults. Publisher credentials remain on the backend, but publisher plugins control their own file and network operations.</p>
+<p>For GitHub Pages branch deployment, install <code>@lvl99dotcom/edaha-plugin-github-pages</code> and configure the repository, branch and token:</p>
+<pre><code class="language-yaml">plugins:
+  - &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
+
+publish:
+  production:
+    github:
+      plugin: &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
+      repository: &quot;owner/repository&quot;
+      branch: &quot;gh-pages&quot;
+      token:
+        env: &quot;EDAHA_PLUGIN_GITHUB_PAGES_TOKEN&quot;
+      cname: &quot;www.example.com&quot;
+      noJekyll: true
+</code></pre>
+<p>The plugin clones the deployment branch, replaces full-build output or updates save/delete paths, adds <code>.nojekyll</code>, optionally writes <code>CNAME</code>, and pushes only if the branch changed.</p>
+<p>For a <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens">fine-grained personal access token</a>, choose the repository’s owner as the resource owner, select the target repository, and grant <strong>Repository permissions &gt; Contents: Read and write</strong>. <strong>Metadata</strong> read access is automatic; a Pages permission is not required for the Git push. A classic token needs <code>public_repo</code> for a public repository or <code>repo</code> for a private repository, with broader access than a fine-grained token. If the push changes <code>.github/workflows</code> files, it also needs <strong>Workflows: Read and write</strong> or the classic <code>workflow</code> scope.</p>
+<p>The token owner must have write access and be allowed to push to the deployment branch. An organization may require token approval or, for classic tokens, SSO authorization. If a push returns 403, check the token’s repository selection, permissions and expiration, account access, organization policies, and branch rules. Keep the token in the site’s <code>.env</code> file, not source control; shell variables take precedence over <code>.env</code>, and a running editor must be restarted after changes.</p>
 <h3 id="example-github-pages">Example: GitHub Pages</h3>
 <p>This GitHub Actions workflow builds the website and publishes it to GitHub Pages on every push to <code>main</code>. Save it as <code>.github/workflows/pages.yml</code>, and choose “GitHub Actions” as the source in your repository’s Pages settings:</p>
 <pre><code class="language-yaml">name: Publish website

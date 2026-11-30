@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release v0.7.1 | edaha.md</title>
+    <meta name="description" content="edaha.md v0.7.1 has been released, with everything from v0.7.0: edaha check to find template problems before building, links to each page’s other outputs and feeds, and a round of editor improvements.…" />
+
+
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body class="news ">
+  <header class="site-header">
+    <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
+  </header>
+
+  <button type="button" class="theme-switcher">
+    <span class="visually-hidden">Change site theme</span>
+  </button>
+
+
+      <div class="site-content">
+        <main class="site-main">
+  <nav class="site-breadcrumb" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="/">Home</a></li>
+<li><a href="/news/">News</a></li>
+<li><a href="/news/release-v0-7-1/" aria-current="page">Release v0.7.1</a></li>
+    </ul>
+  </nav>
+
+<article>
+  <h1 class="article-title">Release v0.7.1</h1>
+
+  <div class="article-body">
+      <p><strong>edaha.md</strong> v0.7.1 has been released, with everything from v0.7.0: <code>edaha check</code> to find template problems before building, links to each page’s other outputs and feeds, and a round of editor improvements. v0.7.1 adds building your website into another folder, to look at it before publishing!</p>
+<p>The editor’s v0.7.1 patch also helps apps with strict content security policies show the editor and its previews.</p>
+<h2 id="added">Added</h2>
+<ul>
+<li><code>edaha check</code> lists problems in your templates by file and line, without building.</li>
+<li><code>edaha check --render</code> also renders every page, without writing anything, and lists the pages’ render problems.</li>
+<li><code>buildSite</code> takes <code>dryRun</code>, which renders every page without writing and reports render problems instead of stopping.</li>
+<li>Articles and list pages get <code>alternates</code> and lists get <code>feeds</code>, and the default theme links to them.</li>
+<li>The default theme styles blockquotes with a border on their left.</li>
+<li>The editor’s toolbars have <strong>Main heading</strong> (H1) and <strong>Horizontal rule</strong> buttons.</li>
+<li>Choosing a heading’s ID in the editor’s WYSIWYG body copies the link to the heading.</li>
+<li>The editor has button, input and corner radius size variables, and button size classes.</li>
+<li><code>edaha build --output-dir &lt;folder&gt;</code> and <code>buildSite</code>’s <code>outputDir</code> option build the website into another folder, leaving your own build and <code>publishDir</code> as they are. (v0.7.1)</li>
+<li>The docs explain <a href="https://edaha.md/docs/05-templating/#checking-templates">checking templates</a>.</li>
+<li>The docs explain <a href="https://edaha.md/docs/08-build-and-deploy/#building-into-another-folder">building into another folder</a>. (v0.7.1)</li>
+<li><code>startEditor</code> takes <code>frameAncestors</code> to allow an app’s page to show previews and embed frames. (editor v0.7.1)</li>
+<li><code>EditorApi.validateMetadata</code> and the editor’s server can check custom metadata values for an app’s page. (editor v0.7.1)</li>
+<li>The docs explain the content security policy settings for <a href="https://edaha.md/docs/10-api/#showing-the-editor-in-your-own-app">showing the editor in an app</a>. (editor v0.7.1)</li>
+</ul>
+<h2 id="changed">Changed</h2>
+<ul>
+<li>Templates escape values only when they output HTML or XML, so JSON templates don’t need <code>| safe</code>.</li>
+<li>A template name loads the template that outputs the same file type, e.g. <code>@theme/layouts/rssfeed.njk</code> loads <code>layouts/rssfeed.xml.njk</code>.</li>
+<li>Embed tags output nothing in files that aren’t HTML, and embeds in JSON files are written as JSON text.</li>
+<li><code>paginate</code> takes the extensions the list’s templates output, instead of the feed’s file name.</li>
+<li><code>TemplateProblem</code> moved to the templates module.</li>
+<li>Nunjucks templates are left out of Prettier, and <code>edaha check</code> checks them instead.</li>
+<li>The editor’s file fields have one <strong>Choose or upload file</strong> button that opens the file browser.</li>
+<li>Every editor button has the <code>btn</code> class and a <code>btn-</code> class for its purpose.</li>
+<li>Everything focused from the keyboard in the editor has the same thick outline.</li>
+<li>The editor’s checkboxes are on/off switches, and article fields’ labels sit above their fields.</li>
+<li>The editor’s welcome prompt has large buttons with icons, and <strong>Show all (n)</strong>.</li>
+<li>The editor’s <strong>Show all</strong> is grey with an icon, and its article list’s links aren’t underlined.</li>
+<li>Turning on <strong>No author</strong> hides the author’s fields.</li>
+<li>The editor’s dialog buttons are grouped together in a row.</li>
+<li>The editor’s fieldsets match the inputs’ border colour and corners.</li>
+</ul>
+<h2 id="fixed">Fixed</h2>
+<ul>
+<li><code>./</code> and <code>../</code> template names load again.</li>
+<li>Embeds no longer break JSON files.</li>
+<li>File links no longer break when an article’s type or slug changes.</li>
+<li>The editor checks custom metadata on its server if the page cannot compile the checks, and says why when checks cannot be made. (editor v0.7.1)</li>
+</ul>
+
+  </div>
+
+</article>
+        </main>
+
+<aside>
+  <dl>
+    <dt>Date</dt>
+    <dd><time datetime="2026-11-25T17:00:00.000Z">25 November 2026</time></dd>
+  </dl>
+</aside>
+      </div>
+
+      <footer class="site-footer">
+  <nav aria-label="Sections">
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+<a href="/news/">News</a><a href="/docs/">Documentation</a>    <a href="mailto:edaha@lvl99.com">Contact</a>
+  </nav>
+
+  <p class="colophon">
+    <a href="/">edaha.md <span class="leaf-device"></span></a>
+    &middot;
+    Created by <a href="https://www.lvl99.com" target="_blank" rel="noopener noreferrer">LVL99</a>
+    &middot;
+    <a href="https://github.com/lvl99/edaha" target="_blank" rel="noopener noreferrer">Fork on Github</a>
+    &middot;
+    <a href="https://checkout.revolut.com/pay/418c2132-acd0-4365-a22a-2df20b385097" target="_blank" rel="noopener noreferrer">Donate</a>
+  </p>
+      </footer>
+
+  <script>
+    // Show the theme chosen with the theme switcher (see /theme-switcher.js) before the page appears
+    try {
+      const theme = localStorage.getItem("edaha-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <script src="/theme-switcher.js" defer></script>
+  </body>
+</html>

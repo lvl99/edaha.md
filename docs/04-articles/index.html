@@ -121,7 +121,7 @@ The rest of the article, with an image: ![A photo](photo.jpg)
 </tr>
 <tr>
 <td><code>thumbnail</code></td>
-<td>An image for lists: a file in the article’s folder, or an absolute URL.</td>
+<td>An image for lists: a file in the article’s folder, a <a href="#shared-files">shared file</a> by its path, or an absolute URL.</td>
 <td>None</td>
 </tr>
 <tr>
@@ -148,7 +148,7 @@ The rest of the article, with an image: ![A photo](photo.jpg)
   email: jo@example.com # shown in RSS feeds
   url: https://jo.example.com # linked from the article page
 </code></pre>
-<p>Attachments get their file size and type when they are files in the article’s folder:</p>
+<p>Attachments get their file size and type when they are files in the article’s folder or <a href="#shared-files">shared files</a>:</p>
 <pre><code class="language-yaml">attachments:
   - url: guide.pdf
     name: Getting started guide
@@ -161,11 +161,24 @@ The rest of the article, with an image: ![A photo](photo.jpg)
 <ul>
 <li><strong>The title</strong> is the first <code># Title</code> heading, unless the header sets <code>title</code>. It is taken out of the body, as templates show it on its own.</li>
 <li><strong>Images and links</strong> to files in the article’s folder are written relative to it, e.g. <code>![A photo](photo.jpg)</code>. Links to other pages of the website can start at its root, e.g. <code>[Configuration](/docs/03-configuration/)</code>; for a website in a sub-folder (see <a href="/docs/03-configuration/#siteurl"><code>siteUrl</code></a>), they are put under it when built. Links in raw HTML are left as they are.</li>
+<li><strong>Shared files</strong> are written by their path, e.g. <code>![A photo](/files/2026/11/photo.jpg)</code>. See <a href="#shared-files">Shared files</a>.</li>
 <li><strong>Headings</strong> get IDs from their text, so they can be linked to: <code>## Getting started</code> can be linked as <code>#getting-started</code>.</li>
 <li><strong>Embeds</strong> turn a URL into a video or player. See <a href="/docs/07-embeds/">Embeds</a>.</li>
 <li><strong>Raw content</strong> is shown exactly as it is written. See <a href="#raw-content">Raw content</a>.</li>
 <li><strong>Extra HTML:</strong> <code>&lt;small&gt;</code>, <code>&lt;big&gt;</code>, <code>&lt;u&gt;</code> (underlined) and <code>&lt;details&gt;&lt;summary&gt;…&lt;/summary&gt;…&lt;/details&gt;</code> can be used. Leave a blank line after <code>&lt;/summary&gt;</code> and before <code>&lt;/details&gt;</code>, so the content between them is read as Markdown.</li>
 </ul>
+<h2 id="shared-files">Shared files</h2>
+<p>Besides its own folder, an article can use files in the website’s shared files folder (<code>files/</code> by default; see <a href="/docs/03-configuration/#files"><code>files</code></a>), which any article can use. They are referred to by their path on the website, which starts with the folder’s path (<code>/files/</code> by default), in settings and in the body:</p>
+<pre><code class="language-md">&lt;!--yaml
+date: 2026-11-24T09:00:00Z
+thumbnail: /files/2026/11/photo.jpg
+--&gt;
+
+# Hello world
+
+![A photo](/files/2026/11/photo.jpg) [Our logo](/files/logo.png)
+</code></pre>
+<p>A setting such as <code>thumbnail</code> that refers to a shared file that doesn’t exist stops the build. If the shared files are hosted at another address (<code>files.url</code>), built pages refer to them there, e.g. <code>https://static.example.com/2026/11/photo.jpg</code>.</p>
 <h2 id="raw-content">Raw content</h2>
 <p>Put content between <code>&lt;!-- raw --&gt;</code> and <code>&lt;!-- /raw --&gt;</code> to show it exactly as it is written. Nothing inside is read as Markdown, embeds, read more breaks or HTML, and quotes and dashes aren’t made typographic:</p>
 <pre><code class="language-md">&lt;!-- raw --&gt;

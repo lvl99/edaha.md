@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release v0.5.0 | edaha.md</title>
+    <meta name="description" content="edaha.md v0.5.0 has been released, with templates that can output any type of file, and an editor that fits better in other apps’ pages! Added Templates can output any type of file, named by an…" />
+
+
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body class="news ">
+  <header class="site-header">
+    <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
+  </header>
+
+  <button type="button" class="theme-switcher">
+    <span class="visually-hidden">Change site theme</span>
+  </button>
+
+
+      <div class="site-content">
+        <main class="site-main">
+  <nav class="site-breadcrumb" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="/">Home</a></li>
+<li><a href="/news/">News</a></li>
+<li><a href="/news/release-v0-5-0/" aria-current="page">Release v0.5.0</a></li>
+    </ul>
+  </nav>
+
+<article>
+  <h1 class="article-title">Release v0.5.0</h1>
+
+  <div class="article-body">
+      <p><strong>edaha.md</strong> v0.5.0 has been released, with templates that can output any type of file, and an editor that fits better in other apps’ pages!</p>
+<h2 id="added">Added</h2>
+<ul>
+<li>Templates can output any type of file, named by an extension before <code>.njk</code>: e.g. <code>single.json.njk</code> gives each article an <code>index.json</code>.</li>
+<li><code>Templates.outputs</code> and <code>Templates.feedOutputs</code> list a template’s files with the type of file each outputs.</li>
+<li>The docs explain <a href="https://edaha.md/docs/05-templating/#output-file-types">output file types</a>.</li>
+</ul>
+<h2 id="changed">Changed</h2>
+<ul>
+<li>The default theme’s feed template is now <code>layouts/rssfeed.xml.njk</code>.</li>
+<li>Your own template replaces the theme’s that outputs the same type of file, and two templates in one folder can’t output the same type.</li>
+<li>The required templates can have any output extension.</li>
+<li>In the editor’s file browser, a file’s <strong>Location</strong> opens its article in place, instead of a new tab.</li>
+</ul>
+<h2 id="fixed">Fixed</h2>
+<ul>
+<li>The editor’s article list, settings panel, dialogs and messages stay within it when an app shows it in part of a page.</li>
+</ul>
+
+  </div>
+
+</article>
+        </main>
+
+<aside>
+  <dl>
+    <dt>Date</dt>
+    <dd><time datetime="2026-11-23T21:47:00.000Z">23 November 2026</time></dd>
+  </dl>
+</aside>
+      </div>
+
+      <footer class="site-footer">
+  <nav aria-label="Sections">
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+<a href="/news/">News</a><a href="/docs/">Documentation</a>    <a href="mailto:edaha@lvl99.com">Contact</a>
+  </nav>
+
+  <p class="colophon">
+    <a href="/">edaha.md <span class="leaf-device"></span></a>
+    &middot;
+    Created by <a href="https://www.lvl99.com" target="_blank" rel="noopener noreferrer">LVL99</a>
+    &middot;
+    <a href="https://github.com/lvl99/edaha" target="_blank" rel="noopener noreferrer">Fork on Github</a>
+    &middot;
+    <a href="https://checkout.revolut.com/pay/418c2132-acd0-4365-a22a-2df20b385097" target="_blank" rel="noopener noreferrer">Donate</a>
+  </p>
+      </footer>
+
+  <script>
+    // Show the theme chosen with the theme switcher (see /theme-switcher.js) before the page appears
+    try {
+      const theme = localStorage.getItem("edaha-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <script src="/theme-switcher.js" defer></script>
+  </body>
+</html>
