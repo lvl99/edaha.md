@@ -3,6 +3,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse, parseDocument } from "yaml";
 import { loadPlugins } from "../../embeds/index.ts";
+import { withFieldEnvironment } from "../fields/index.ts";
 import { resolveTheme } from "../../theme/index.ts";
 import { parseConfig, type EdahaConfig } from "../config/index.ts";
 import type { Logger } from "../types/index.ts";
@@ -158,6 +159,7 @@ const siteConfigFrom = async (
       throw fileError(configFile, error);
     }
   const config = parseConfig(data, basename(configFile));
+  config.metadata = withFieldEnvironment(config.metadata, process.env);
   const themeDir =
     config.theme === undefined
       ? undefined

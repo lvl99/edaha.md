@@ -169,6 +169,14 @@ export class EdahaMetadataField extends LitElement {
     return this.path.split("/").at(-1) as string;
   }
 
+  /** Whether the displayed value comes from an environment variable */
+  private get environmentValue() {
+    return (
+      this.schema.$edahaField?.envValue !== undefined &&
+      this.rawValue === undefined
+    );
+  }
+
   /** The label shown */
   private get fieldTitle() {
     return this.label ?? fieldLabel(this.key, this.schema);
@@ -242,7 +250,7 @@ export class EdahaMetadataField extends LitElement {
   /** Render a map of fields as a group */
   private renderObject(id: string) {
     const value = (this.value ?? {}) as Record<string, unknown>;
-    const raw = (this.rawValue ?? this.value ?? {}) as Record<string, unknown>;
+    const raw = (this.rawValue ?? {}) as Record<string, unknown>;
     return html`<fieldset
       class="metadata-group"
       aria-describedby=${this.describedBy(id) || nothing}
@@ -329,6 +337,7 @@ export class EdahaMetadataField extends LitElement {
     return html`<select
       id=${id}
       ?multiple=${multiple}
+      ?disabled=${this.environmentValue}
       size=${options.list === true ? choices.length + (blank ? 1 : 0) : nothing}
       ?required=${this.required}
       aria-invalid=${problemsAt(this.problems, this.path).length ? "true" : "false"}
@@ -362,6 +371,7 @@ export class EdahaMetadataField extends LitElement {
   private renderRadio(id: string) {
     return html`<fieldset
       class="metadata-radio"
+      ?disabled=${this.environmentValue}
       aria-describedby=${this.describedBy(id) || nothing}
     >
       <legend>${unsafeHTML(fieldMarkup(this.fieldTitle))}</legend>
@@ -410,6 +420,7 @@ export class EdahaMetadataField extends LitElement {
             <button
               type="button"
               class="btn btn-clear"
+              ?disabled=${this.environmentValue}
               @click=${() => this.change(this.path, undefined)}
             >
               Clear${hidden(` ${fieldText(this.fieldTitle)}`)}
@@ -422,6 +433,7 @@ export class EdahaMetadataField extends LitElement {
             type="button"
             id=${id}
             class="btn btn-choose-file"
+            ?disabled=${this.environmentValue}
             aria-describedby=${this.describedBy(id) || nothing}
             @click=${() => void this.chooseExisting()}
           >
@@ -444,6 +456,7 @@ export class EdahaMetadataField extends LitElement {
       const { checked, unchecked } = checkboxValues(this.schema);
       return html`<input
         type="checkbox"
+        ?disabled=${this.environmentValue}
         role="switch"
         id=${id}
         .checked=${live(this.value === checked)}
@@ -459,6 +472,7 @@ export class EdahaMetadataField extends LitElement {
     if (kind === "color")
       return html`<input
         type="color"
+        ?disabled=${this.environmentValue}
         id=${id}
         aria-invalid=${invalid}
         aria-describedby=${describedBy}
@@ -482,6 +496,7 @@ export class EdahaMetadataField extends LitElement {
       return html`<textarea
         id=${id}
         rows=${attributes.rows ?? 3}
+        ?readonly=${this.environmentValue}
         minlength=${attributes.minlength ?? nothing}
         maxlength=${attributes.maxlength ?? nothing}
         placeholder=${attributes.placeholder ?? nothing}
@@ -494,6 +509,7 @@ export class EdahaMetadataField extends LitElement {
     return html`<input
       type=${kind}
       id=${id}
+      ?readonly=${this.environmentValue}
       min=${attributes.min ?? nothing}
       max=${attributes.max ?? nothing}
       step=${attributes.step ?? nothing}
@@ -510,6 +526,7 @@ export class EdahaMetadataField extends LitElement {
   }
 
   override render() {
+    if (this.schema.$edahaField?.sensitive === true) return nothing;
     const id = pathId(this.path);
     const kind = editorKind(this.schema);
     const blur = () =>

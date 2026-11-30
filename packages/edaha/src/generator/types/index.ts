@@ -106,6 +106,18 @@ export interface TemplateDataAlternate {
 /** Article status: published articles are listed, unlisted ones only get their own page, drafts are not built */
 export type ArticleStatus = "published" | "draft" | "unlisted";
 
+/** An embed block included in an article's Markdown */
+export interface TemplateDataArticleEmbed {
+  /** The embed plugin key */
+  key: string;
+  /** The complete embed block as written in article Markdown */
+  raw: string;
+  /** The embed block's content */
+  content: string;
+  /** The configured embed options */
+  options: undefined | Record<string, unknown>;
+}
+
 /** A rendered article */
 export interface TemplateDataArticle {
   /** The article type */
@@ -142,6 +154,8 @@ export interface TemplateDataArticle {
   bodyHtml: string;
   /** Article attachments */
   attachments: TemplateDataAttachment[];
+  /** Embed blocks included in the article */
+  embeds?: TemplateDataArticleEmbed[];
   /**
    * The article page's other outputs than HTML, e.g. its `index.json` from an `article/single.json.njk` template. Empty
    * in the editor's previews.

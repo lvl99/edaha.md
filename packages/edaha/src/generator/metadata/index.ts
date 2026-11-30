@@ -142,6 +142,13 @@ export const checkFieldSchema = (schema: unknown, path: string): void => {
       asMap(fields.$edahaField, `"${path}.$edahaField"`),
       `"${path}.$edahaField"`,
     );
+  if (
+    fields.$edahaField &&
+    typeof fields.$edahaField === "object" &&
+    "env" in fields.$edahaField &&
+    fields.type !== "string"
+  )
+    throw new Error(`"${path}.$edahaField.env" requires a string field`);
   if (fields.type === "object") {
     if (Array.isArray(fields.properties))
       throw new Error(

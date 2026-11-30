@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { config as loadDotenv } from "dotenv";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildSite } from "../generator/build/index.ts";
 import {
@@ -9,6 +10,16 @@ import {
   type TemplateProblem,
 } from "../generator/check/index.ts";
 import type { BuildOptions, BuildResult } from "../generator/build/index.ts";
+import { loadSiteConfig } from "../generator/configFile/index.ts";
+import {
+  buildPublishItems,
+  publisherPluginMatches,
+  resolvePublisherConfig,
+  runPublisher,
+  type PublishRunContext,
+  type PublishRunItem,
+  type PublishOutputTargetConfig,
+} from "../publishing/index.ts";
 
 /** The package with the article editor, which `edaha editor` loads when it is installed */
 export const EDITOR_PACKAGE = "@lvl99dotcom/edaha-editor";
@@ -44,6 +55,7 @@ Commands:
   build    Build the site into the config file's outputDir (and copy it into publishDir, if set)
   check    Check the site's and theme's templates for problems, by file and line, without building
   editor   Run the local article editor (only reachable from this computer)
+  publish  Build and publish to configured publisher targets
 
 Options:
   -c, --config <file>  The config file (default: the first edahaconfig file found in --dir, then in the nearest
@@ -55,6 +67,9 @@ Options:
                        website before publishing
   --render             check: also render every page as the build would, without writing anything
   --port <number>      editor: the port to listen on (default: ${EDITOR_PORT})
+  -t, --type <name>    publish: article type to publish (repeatable)
+  -a, --article <name> publish: article slug or type/slug to publish (repeatable)
+  -o, --output <name>  publish: output or output.target to publish (repeatable)
   -h, --help           Show this help
   -v, --version        Show edaha.md's version
 `;
@@ -132,6 +147,19 @@ export const parsePort = (value: string): number => {
   return port;
 };
 
+/** Load a site's .env without replacing environment variables already set */
+export const loadSiteEnv = (
+  siteDir: string,
+  env: Record<string, string | undefined> = process.env,
+): void => {
+  const { error } = loadDotenv({
+    path: resolve(siteDir, ".env"),
+    processEnv: env,
+    quiet: true,
+  });
+  if (error && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+};
+
 /**
  * Run the `edaha` command with its arguments (without `node` and the script). Returns the exit code; for `editor`, it
  * returns once the editor is running.
@@ -171,6 +199,10 @@ export const runCli = async (
       : resolve(context.cwd, values.config);
 
   try {
+    if (["build", "check", "editor", "publish"].includes(command)) {
+      const envDir = configFile ? dirname(configFile) : siteDir;
+      loadSiteEnv(envDir, context.env);
+    }
     if (command === "build") {
       const result = await (context.build ?? buildSite)({
         siteDir,
@@ -227,6 +259,113 @@ export const runCli = async (
       );
       return 0;
     }
+    if (command === "publish") {
+      const result = await (context.build ?? buildSite)({
+        siteDir,
+        configFile,
+        siteUrl: values["site-url"] ?? context.env.SITE_URL,
+        logger: { warn: context.error },
+      });
+      const siteConfig = await loadSiteConfig({
+        siteDir,
+        configFile,
+        logger: { warn: context.error },
+      });
+      const publish = siteConfig.config.publish;
+      if (!Object.keys(publish).length)
+        throw new Error("No publish targets are configured");
+
+      const typeFilters = values.type ?? [];
+      const articleFilters = values.article ?? [];
+      const articles = result.articles.filter((article) => {
+        const typeMatch =
+          typeFilters.length === 0 || typeFilters.includes(article.type);
+        const articleMatch =
+          articleFilters.length === 0 ||
+          articleFilters.some(
+            (filter) =>
+              filter === article.slug ||
+              filter === `${article.type}/${article.slug}`,
+          );
+        return typeMatch && articleMatch;
+      });
+      const lists = (result.lists ?? []).filter(
+        (list) => typeFilters.length === 0 || typeFilters.includes(list.type),
+      );
+      const items: PublishRunItem[] = await buildPublishItems(
+        result,
+        articles,
+        lists,
+      );
+
+      const outputFilters = values.output ?? [];
+      const selected: {
+        output: string;
+        target: string;
+        config: PublishOutputTargetConfig;
+      }[] = [];
+      for (const [output, targets] of Object.entries(publish)) {
+        for (const [target, targetConfig] of Object.entries(targets)) {
+          if (
+            outputFilters.length === 0 ||
+            outputFilters.includes(output) ||
+            outputFilters.includes(`${output}.${target}`)
+          )
+            for (const config of targetConfig)
+              selected.push({ output, target, config });
+        }
+      }
+      for (const filter of outputFilters) {
+        const [output, target] = filter.split(".", 2);
+        const exists =
+          output !== undefined &&
+          publish[output] !== undefined &&
+          (target === undefined || publish[output]?.[target] !== undefined);
+        if (!exists) throw new Error(`Unknown publish output "${filter}"`);
+      }
+      if (!selected.length)
+        throw new Error("No publish targets matched --output");
+
+      for (const selection of selected) {
+        const pluginName = String(selection.config.plugin);
+        const plugin = siteConfig.config.publishers.find((candidate) =>
+          publisherPluginMatches(candidate, pluginName),
+        );
+        if (!plugin)
+          throw new Error(
+            `Publisher plugin "${pluginName}" isn't loaded by "plugins"`,
+          );
+        const config = resolvePublisherConfig(
+          plugin,
+          selection.config,
+          context.env,
+        );
+        const contextData: PublishRunContext = {
+          kind: "build",
+          startTime: new Date(),
+          endTime: undefined,
+          status: "running",
+          errors: [],
+          config: {
+            ...config,
+            plugin: pluginName,
+          },
+          site: result.site,
+        };
+        await runPublisher(plugin, items, contextData);
+        if (contextData.status === "errored") {
+          const message =
+            contextData.errors.at(-1)?.error.message ?? "Publishing failed";
+          throw new Error(
+            `${selection.output}${selection.target ? `.${selection.target}` : ""} (${pluginName}): ${message}`,
+          );
+        }
+        context.log(
+          `Published ${items.length} items to ${selection.output}${selection.target ? `.${selection.target}` : ""} with ${plugin.name}`,
+        );
+      }
+      return 0;
+    }
     if (command === "editor") {
       const editor = await (context.editor ?? (await loadEditor()))({
         siteDir,
@@ -257,6 +396,9 @@ const parse = (args: string[]) =>
       "site-url": { type: "string" },
       "output-dir": { type: "string" },
       port: { type: "string" },
+      type: { type: "string", short: "t", multiple: true },
+      article: { type: "string", short: "a", multiple: true },
+      output: { type: "string", short: "o", multiple: true },
       render: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },

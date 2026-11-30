@@ -1,0 +1,55 @@
+{
+  "name": "@lvl99dotcom/edaha-plugin-github-pages",
+  "version": "0.8.0",
+  "description": "Publish edaha.md sites to GitHub Pages.",
+  "keywords": [
+    "edaha.md",
+    "edaha-plugin",
+    "publisher",
+    "github",
+    "github-pages"
+  ],
+  "author": "Matt Scheurich <matt@lvl99.com>",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lvl99/edaha.md.git",
+    "directory": "packages/edaha-plugin-github-pages"
+  },
+  "homepage": "https://github.com/lvl99/edaha.md#readme",
+  "bugs": "https://github.com/lvl99/edaha.md/issues",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "edahaplugin.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "node ../edaha/scripts/build-plugin.ts",
+    "prepublishOnly": "pnpm build"
+  },
+  "peerDependencies": {
+    "@lvl99dotcom/edaha.md": "workspace:^"
+  },
+  "devDependencies": {
+    "@lvl99dotcom/edaha.md": "workspace:^"
+  }
+}

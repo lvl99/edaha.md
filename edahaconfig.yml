@@ -12,6 +12,9 @@ plugins:
   - "@lvl99dotcom/edaha-plugin-mermaidjs"
   - "@lvl99dotcom/edaha-plugin-toc"
   - "@lvl99dotcom/edaha-plugin-codehighlight"
+  - "@lvl99dotcom/edaha-plugin-ftp"
+  - "@lvl99dotcom/edaha-plugin-sftp"
+  - "@lvl99dotcom/edaha-plugin-github-pages"
 types:
   news:
     labelSingle: News

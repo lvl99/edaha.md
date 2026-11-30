@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   EditorArticle,
   EditorArticleData,
+  PublishProgressEvent,
 } from "../../../../server/types";
 import type { EditorApi } from "../../../editorApi";
 import { ApiError } from "../../../editorApi";
@@ -67,6 +68,22 @@ const fakeApi = () =>
       slug: data.slug,
     })),
     remove: vi.fn(async () => undefined),
+    publishChoices: vi.fn(async () => [
+      {
+        key: "production",
+        targets: [
+          {
+            key: "deploy",
+            services: [{ id: "default", plugin: "@example/publisher" }],
+          },
+        ],
+      },
+    ]),
+    publish: vi.fn(async () => ({
+      status: "completed",
+      runs: [],
+      errors: [],
+    })),
     templates: vi.fn(async (type: string) =>
       type === "page" ? ["home", "single"] : ["single"],
     ),
@@ -101,6 +118,8 @@ const fakeApi = () =>
       | "create"
       | "save"
       | "remove"
+      | "publish"
+      | "publishChoices"
       | "upload"
       | "templates"
       | "toMarkdown"
@@ -293,7 +312,7 @@ describe("edaha-article", () => {
     ]);
     expect(element.querySelector(".hint")).toBeNull();
     expect(element.querySelector(".unsaved-notice")).toBeNull();
-    expect(button(element, "Delete…")).toBeDefined();
+    expect(button(element, "Delete")).toBeDefined();
   });
 
   it("should start a new article empty, with uploads into its folder disabled until saved", async () => {
@@ -795,18 +814,18 @@ describe("edaha-article", () => {
     const deleted = vi.fn();
     element.addEventListener("article-deleted", deleted);
     element.confirm = vi.fn(() => false);
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(api.remove).not.toHaveBeenCalled();
 
     element.confirm = vi.fn(() => true);
     api.remove.mockRejectedValueOnce(new Error("Busy"));
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(deleted).not.toHaveBeenCalled();
     expect(toasts).toEqual([{ kind: "error", message: "Busy" }]);
 
-    button(element, "Delete…").click();
+    button(element, "Delete").click();
     await settle(element);
     expect(element.confirm).toHaveBeenCalledWith(
       'Delete "Hello" and all its files?',
@@ -1323,7 +1342,7 @@ describe("edaha-article changes", () => {
     });
     expect(marked(element)).toEqual([]);
     expect(element.dirty).toBe(false);
-    expect(button(element, "Reset…").disabled).toBe(true);
+    expect(button(element, "Reset").disabled).toBe(true);
     expect(button(element, "Save").classList).not.toContain("btn-save-dirty");
 
     input(find<HTMLInputElement>(field(element, "title"), "input"), "Changed");
@@ -1333,7 +1352,7 @@ describe("edaha-article changes", () => {
     expect(marked(element)).toEqual(["Title", "Tags"]);
     await editBody(element, "<p>New body</p>");
     expect(marked(element)).toEqual(["Title", "Body", "Tags"]);
-    expect(button(element, "Reset…").disabled).toBe(false);
+    expect(button(element, "Reset").disabled).toBe(false);
     // The save button shows there are changes to save
     expect(button(element, "Save").classList).toContain("btn-save-dirty");
 
@@ -1459,38 +1478,422 @@ describe("edaha-article changes", () => {
   });
 
   it("should reset to the saved article after confirming", async () => {
-    const { element } = await changesSetup();
+    const { element, api } = await changesSetup();
     input(find<HTMLInputElement>(field(element, "title"), "input"), "Changed");
     await editBody(element, "<p>New body</p>");
     await element.setMode("markdown");
     await settle(element);
     element.confirm = vi.fn(() => false);
-    button(element, "Reset…").click();
+    button(element, "Reset").click();
     expect(element.confirm).toHaveBeenCalledWith(RESET_QUESTION);
     expect(element.data.title).toBe("Changed");
 
     element.confirm = vi.fn(() => true);
-    button(element, "Reset…").click();
+    button(element, "Reset").click();
     await settle(element);
     expect(element.data.title).toBe("Hello");
     expect(element.data.bodyHtml).toBe("<p>Body</p>");
     expect(element.mode).toBe("wysiwyg");
     expect(marked(element)).toEqual([]);
-    expect(button(element, "Reset…").disabled).toBe(true);
+    expect(button(element, "Reset").disabled).toBe(true);
     expect(toasts.at(-1)).toEqual({
       kind: "success",
       message: "Reset to the last saved version",
     });
-    // Reset sits between Save and Delete…
+    expect(element.querySelector(".save-main")?.textContent?.trim()).toBe(
+      "Save",
+    );
+    expect(element.querySelector(".save-arrow")).not.toBeNull();
+    expect(element.querySelector('[role="menuitem"]')).toBeNull();
     expect(
-      [...element.querySelectorAll(".edaha-article-controls .btn")].map((b) =>
-        b.textContent?.replace(/\s+/g, " ").trim(),
+      [
+        ...element.querySelectorAll(
+          ".edaha-article-controls .btn-reset, .edaha-article-controls .btn-delete, .edaha-article-controls .btn-metadata-toggle",
+        ),
+      ].map((b) => b.textContent?.replace(/\s+/g, " ").trim()),
+    ).toEqual(["Reset", "Delete", "︽ Article settings"]);
+
+    find<HTMLButtonElement>(element, ".save-arrow").click();
+    await settle(element);
+    const publish = find<HTMLButtonElement>(element, '[role="menuitem"]');
+    expect(publish.textContent?.trim()).toBe("Save & Publish");
+    publish.click();
+    await settle(element);
+    expect(api.publish).toHaveBeenCalledWith(
+      {
+        kind: "save",
+        type: "article",
+        article: "hello",
+        services: ["default"],
+      },
+      expect.any(Function),
+    );
+  });
+
+  it("allows selecting named publishers and synchronizes parent checkboxes", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          {
+            key: "",
+            services: [
+              { id: "dev", plugin: "@example/sftp", name: "Development" },
+            ],
+          },
+        ],
+      },
+      {
+        key: "staging",
+        targets: [
+          {
+            key: "testing",
+            services: [
+              { id: "stage", plugin: "@example/sftp", name: "Staging" },
+            ],
+          },
+        ],
+      },
+      {
+        key: "production",
+        targets: [
+          {
+            key: "testing",
+            services: [
+              {
+                id: "test",
+                plugin: "@example/github",
+                name: "Testing (gh-pages)",
+              },
+            ],
+          },
+          {
+            key: "deploy",
+            services: [
+              { id: "ftp", plugin: "@example/ftp", name: "Production (ftp)" },
+              {
+                id: "sftp",
+                plugin: "@example/sftp",
+                name: "Production (sftp)",
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    const labels = [...dialog.querySelectorAll("label")].map((label) =>
+      label.textContent?.trim(),
+    );
+    expect(labels).toEqual([
+      "Development",
+      "Staging",
+      "production",
+      "Testing (gh-pages)",
+      "deploy",
+      "Production (ftp)",
+      "Production (sftp)",
+    ]);
+    const boxes = [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(boxes.every((box) => box.checked)).toBe(true);
+    boxes[5]!.click();
+    await settle(element);
+    expect(boxes[2]!.indeterminate).toBe(true);
+    expect(boxes[4]!.indeterminate).toBe(true);
+    button(dialog, "Publish").click();
+    await saving;
+    expect(api.publish).toHaveBeenCalledWith(
+      {
+        kind: "save",
+        type: "article",
+        article: "hello",
+        services: ["dev", "stage", "test", "sftp"],
+      },
+      expect.any(Function),
+    );
+  });
+
+  it("shows a choice for multiple services on one target and supports cancellation", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "production",
+        targets: [
+          {
+            key: "deploy",
+            services: [
+              { id: "one", plugin: "@example/ftp" },
+              { id: "two", plugin: "@example/sftp" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    expect(
+      [...dialog.querySelectorAll("label")].map((label) =>
+        label.textContent?.trim(),
       ),
-    ).toEqual(["Save", "Reset…", "Delete…", "︽ Article settings"]);
+    ).toEqual(["production.deploy", "@example/ftp", "@example/sftp"]);
+    const parent = find<HTMLInputElement>(dialog, 'input[type="checkbox"]');
+    parent.click();
+    await settle(element);
+    expect(button(dialog, "Publish").disabled).toBe(true);
+    button(dialog, "Cancel").click();
+    expect(await saving).toBe(true);
+    expect(api.save).toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+  });
+
+  it("uses output, target and package names for unnamed services", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          { key: "", services: [{ id: "dev", plugin: "@example/sftp" }] },
+        ],
+      },
+      {
+        key: "staging",
+        targets: [
+          {
+            key: "testing",
+            services: [{ id: "stage", plugin: "@example/sftp" }],
+          },
+        ],
+      },
+      {
+        key: "production",
+        targets: [
+          {
+            key: "testing",
+            services: [{ id: "test", plugin: "@example/github" }],
+          },
+          {
+            key: "deploy",
+            services: [
+              { id: "ftp", plugin: "@example/ftp" },
+              { id: "sftp", plugin: "@example/sftp" },
+            ],
+          },
+        ],
+      },
+    ]);
+    const saving = element.save(true);
+    await settle(element);
+    const dialog = find<HTMLDialogElement>(element, ".publish-choices-dialog");
+    expect(
+      [...dialog.querySelectorAll("label")].map((label) =>
+        label.textContent?.trim(),
+      ),
+    ).toEqual([
+      "development",
+      "staging.testing",
+      "production",
+      "testing (@example/github)",
+      "deploy",
+      "@example/ftp",
+      "@example/sftp",
+    ]);
+    const boxes = [
+      ...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    boxes[2]?.click();
+    await settle(element);
+    expect(boxes.slice(2).every((box) => !box.checked)).toBe(true);
+    boxes[2]?.click();
+    await settle(element);
+    expect(boxes.slice(2).every((box) => box.checked)).toBe(true);
+    button(dialog, "Cancel").click();
+    await saving;
+  });
+
+  it("publishes a single configured service without a selection dialog", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([
+      {
+        key: "development",
+        targets: [
+          { key: "", services: [{ id: "only", plugin: "@example/sftp" }] },
+        ],
+      },
+    ]);
+    expect(await element.save(true)).toBe(true);
+    expect(element.querySelector(".publish-choices-dialog")).toBeNull();
+    expect(api.publish).toHaveBeenCalledWith(
+      { kind: "save", type: "article", article: "hello", services: ["only"] },
+      expect.any(Function),
+    );
+  });
+
+  it("reports when no publisher is configured without starting a publish", async () => {
+    const { element, api } = await setup();
+    api.publishChoices.mockResolvedValue([]);
+    expect(await element.save(true)).toBe(false);
+    expect(api.save).toHaveBeenCalled();
+    expect(api.publish).not.toHaveBeenCalled();
+    expect(toasts.at(-1)).toEqual({
+      kind: "error",
+      message: "No publish targets are configured",
+    });
+  });
+
+  it("should show streamed build and publishing progress in a dialog", async () => {
+    const { element, api } = await setup();
+    const result = { status: "completed" as const, runs: [] };
+    api.publish.mockImplementation(async (_options, onProgress) => {
+      const events: PublishProgressEvent[] = [
+        { type: "build-start" },
+        {
+          type: "build-file",
+          path: "news/hello/index.html",
+          size: 12,
+          elapsedMs: 100,
+        },
+        {
+          type: "build-complete",
+          totalFiles: 1,
+          totalBytes: 12,
+          elapsedMs: 100,
+        },
+        {
+          type: "publish-start",
+          output: "production",
+          target: "sftp",
+          plugin: "@example/sftp",
+          total: 1,
+          completed: 0,
+          totalItems: 1,
+        },
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "news/hello",
+          path: "news/hello/index.html",
+          url: "https://example.com/news/hello/",
+          size: 12,
+          status: "completed",
+          elapsedMs: 500,
+          completed: 1,
+          totalItems: 1,
+        },
+        {
+          type: "publish-complete",
+          output: "production",
+          target: "sftp",
+          plugin: "@example/sftp",
+          total: 1,
+          totalBytes: 12,
+          elapsedMs: 500,
+          status: "completed",
+          completed: 1,
+          totalItems: 1,
+        },
+        { type: "complete", result },
+      ];
+      events.forEach((event) => onProgress?.(event));
+      return result;
+    });
+
+    await element.save(true);
+    await settle(element);
+
+    const dialog = find<HTMLDialogElement>(element, ".publish-progress-dialog");
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe(
+      "Publishing complete",
+    );
+    expect(dialog.querySelector("progress")).toHaveProperty("value", 1);
+    expect(
+      dialog.querySelector(".publish-progress-log")?.textContent,
+    ).toContain(
+      "🟢 Published news/hello/index.html → https://example.com/news/hello/ (12 bytes; 0.5s)",
+    );
+    expect(button(dialog, "Close").disabled).toBe(false);
+    button(dialog, "Close").click();
+    await settle(element);
+    expect(element.querySelector(".publish-progress-dialog")).toBeNull();
+  });
+
+  it("reports skipped and failed publishing items without success details", async () => {
+    const { element, api } = await setup();
+    const result = { status: "errored" as const, errors: ["Upload failed"] };
+    api.publish.mockImplementation(async (_options, onProgress) => {
+      const events: PublishProgressEvent[] = [
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "asset",
+          path: "images/unchanged.png",
+          url: "https://example.com/images/unchanged.png",
+          size: 1024,
+          status: "skipped",
+          elapsedMs: 200,
+          completed: 1,
+          totalItems: 2,
+        },
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "asset",
+          path: "images/failed.png",
+          url: "https://example.com/images/failed.png",
+          size: 2048,
+          status: "errored",
+          elapsedMs: 300,
+          completed: 2,
+          totalItems: 2,
+          error: "Upload failed",
+        },
+        { type: "complete", result },
+      ];
+      events.forEach((event) => onProgress?.(event));
+      return result;
+    });
+
+    await element.save(true);
+    await settle(element);
+    const log = find<HTMLElement>(element, ".publish-progress-log");
+    const lines = log.textContent?.split("\n").map((line) => line.trim()) ?? [];
+    expect(lines).toContain("🟡 Skipped publishing images/unchanged.png");
+    expect(lines).toContain(
+      "🔴 Could not publish images/failed.png: Upload failed",
+    );
   });
 });
 
 describe("edaha-article custom settings", () => {
+  it("shows an environment-backed value without writing it into the article", async () => {
+    const definitions = {
+      label: {
+        type: "string",
+        $edahaField: { text: true, env: "LABEL", envValue: "runtime-value" },
+      },
+    };
+    const { element, api } = await setup({ ...ARTICLE, meta: {} });
+    element.metadata = {
+      definitions,
+      types: {},
+      groups: metadataLayout(definitions, {}),
+    };
+    await settle(element);
+    const label = find<HTMLInputElement>(element, "#meta-label");
+    expect(label.value).toBe("runtime-value");
+    expect(label.readOnly).toBe(true);
+    await element.save();
+    expect(api.save.mock.calls[0]![1].meta).toEqual({});
+  });
+
   /** Custom fields: articles use "rating" and "credit"; news uses none */
   const DEFINITIONS = {
     rating: {

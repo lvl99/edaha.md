@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
-import { cp, mkdtemp, readdir } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { parse as parseYaml } from "yaml";
 import {
   EDITOR_PACKAGE,
   USAGE,
@@ -48,6 +49,63 @@ describe("version", () => {
       readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
     ) as { version: string };
     expect(version()).toBe(pkg.version);
+  });
+});
+
+describe("publish", () => {
+  it("runs every service in a selected target by package name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edaha-cli-publish-"));
+    const fixture = fileURLToPath(
+      new URL(
+        "../../shared/tests/fixtures/site/edahaconfig.yml",
+        import.meta.url,
+      ),
+    );
+    const config = parseYaml(readFileSync(fixture, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    delete config.publishDir;
+    const outputDir = join(dir, "build");
+    const logPath = join(dir, "runs.txt");
+    await mkdir(outputDir);
+    await writeFile(join(outputDir, "index.html"), "test");
+    await writeFile(
+      join(dir, "edaha.config.mjs"),
+      `import { appendFile } from "node:fs/promises";
+const publisher = (name, packageName) => ({ name, packageName, options: {}, publish: {
+  beforeAll: async (_, context) => appendFile(${JSON.stringify(logPath)}, context.config.plugin + ":" + context.config.username + "\\n")
+} });
+export default { ...${JSON.stringify(config)},
+  plugins: [publisher("First service", "@example/first"), publisher("Second service", "@example/second")],
+  publish: { development: { plugin: "@example/first", username: "direct" }, production: {
+    testing: [{ plugin: "@example/first", username: { env: "USER_A" } }, { plugin: "@example/second", username: { env: "USER_B" } }],
+    other: { plugin: "@example/first", username: "not-selected" }
+  } }
+};`,
+    );
+    const ctx = context({
+      cwd: dir,
+      env: { USER_A: "one", USER_B: "two" },
+      build: vi.fn(async () => ({
+        outputDir,
+        publishDir: undefined,
+        articles: [],
+        files: ["index.html"],
+      })),
+    });
+
+    expect(await runCli(["publish", "-o", "production.testing"], ctx)).toBe(0);
+    expect(readFileSync(logPath, "utf8")).toBe(
+      "@example/first:one\n@example/second:two\n",
+    );
+    expect(await runCli(["publish", "-o", "development"], ctx)).toBe(0);
+    expect(readFileSync(logPath, "utf8")).toBe(
+      "@example/first:one\n@example/second:two\n@example/first:direct\n",
+    );
+    expect(ctx.log).toHaveBeenCalledWith(
+      "Published 1 items to development with First service",
+    );
   });
 });
 
@@ -114,11 +172,36 @@ describe("runCli", () => {
   });
 
   it("should refuse unknown commands, options and extra arguments", async () => {
-    for (const args of [["publish"], ["build", "--nope"], ["build", "extra"]]) {
+    for (const args of [["unknown"], ["build", "--nope"], ["build", "extra"]]) {
       const ctx = context();
       expect(await runCli(args, ctx), args.join(" ")).toBe(1);
       expect(ctx.error.mock.calls[0]?.[0]).toContain(USAGE);
     }
+  });
+
+  it("should load a site's .env for commands without overriding existing variables", async () => {
+    const cwd = await mkdtemp(join(tmpdir(), "edaha-cli-env-"));
+    const siteDir = join(cwd, "site");
+    await mkdir(siteDir);
+    await writeFile(
+      join(siteDir, ".env"),
+      "SITE_URL=https://from-file.example\n",
+    );
+
+    const fromFile = context({ cwd, env: {} });
+    expect(await runCli(["build", "--dir", "site"], fromFile)).toBe(0);
+    expect(fromFile.build).toHaveBeenCalledWith(
+      expect.objectContaining({ siteUrl: "https://from-file.example" }),
+    );
+
+    const fromEnvironment = context({
+      cwd,
+      env: { SITE_URL: "https://from-environment.example" },
+    });
+    expect(await runCli(["build", "--dir", "site"], fromEnvironment)).toBe(0);
+    expect(fromEnvironment.build).toHaveBeenCalledWith(
+      expect.objectContaining({ siteUrl: "https://from-environment.example" }),
+    );
   });
 
   it("should build the site in the current folder, with SITE_URL", async () => {

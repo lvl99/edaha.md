@@ -1,8 +1,14 @@
 import { createRequire } from "node:module";
-import { join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parse } from "yaml";
 import type { ErrorObject, ValidateFunction } from "ajv";
-import { resolveFields } from "../generator/fields/index.ts";
+import {
+  rejectSensitiveFields,
+  resolveFields,
+  withFieldEnvironment,
+} from "../generator/fields/index.ts";
 import {
   escapeHtml,
   replaceOutsideCode,
@@ -15,6 +21,7 @@ import {
   type MetadataSchema,
 } from "../generator/metadata/index.ts";
 import type { Logger } from "../generator/types/index.ts";
+import { isPublisherPlugin } from "../publishing/index.ts";
 import {
   EMBED_BLOCK,
   splitEmbed,
@@ -248,12 +255,61 @@ export const loadPlugins = async (
       continue;
     }
     try {
-      const module = (await import(
-        pathToFileURL(require.resolve(entry)).href
-      )) as { default?: unknown };
-      plugins.push(
-        ...(Array.isArray(module.default) ? module.default : [module.default]),
-      );
+      const addPlugins = (value: unknown) => {
+        for (const plugin of Array.isArray(value) ? value : [value])
+          plugins.push(
+            isPublisherPlugin(plugin)
+              ? { ...plugin, packageName: entry }
+              : plugin,
+          );
+      };
+      const resolved = require.resolve(entry);
+      let packageDir = dirname(resolved);
+      for (;;) {
+        try {
+          await readFile(join(packageDir, "package.json"), "utf8");
+          break;
+        } catch {
+          const parent = dirname(packageDir);
+          if (parent === packageDir) break;
+          packageDir = parent;
+        }
+      }
+      try {
+        const manifestText = await readFile(
+          join(packageDir, "edahaplugin.yml"),
+          "utf8",
+        );
+        const manifest = parse(manifestText) as {
+          embed?: unknown;
+          publisher?: unknown;
+        };
+        const scripts = [
+          ...(Array.isArray(manifest.embed) ? manifest.embed : []),
+          ...(Array.isArray(manifest.publisher) ? manifest.publisher : []),
+        ].filter((script): script is string => typeof script === "string");
+        let loaded = false;
+        for (const script of scripts) {
+          const scriptPath = join(packageDir, script);
+          try {
+            await readFile(scriptPath, "utf8");
+            const module = (await import(pathToFileURL(scriptPath).href)) as {
+              default?: unknown;
+            };
+            addPlugins(module.default);
+            loaded = true;
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+          }
+        }
+        if (loaded) continue;
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      const module = (await import(pathToFileURL(resolved).href)) as {
+        default?: unknown;
+      };
+      addPlugins(module.default);
     } catch (error) {
       throw new Error(
         `plugin "${entry}" couldn't be loaded: ${(error as Error).message}`,
@@ -324,8 +380,21 @@ export class EmbedResolver {
 
   constructor(options: EmbedOptions) {
     this.options = options;
+    for (const plugin of options.plugins)
+      rejectSensitiveFields(
+        plugin.options ?? {},
+        `${plugin.name} embed options`,
+      );
     this.plugins = new Map(
-      options.plugins.map((plugin) => [plugin.key, plugin]),
+      options.plugins.map((plugin) => [
+        plugin.key,
+        plugin.options
+          ? {
+              ...plugin,
+              options: withFieldEnvironment(plugin.options, process.env),
+            }
+          : plugin,
+      ]),
     );
   }
 

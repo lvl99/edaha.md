@@ -79,6 +79,31 @@ const submit = (element: HTMLElement) =>
   );
 
 describe("edaha-embed-dialog", () => {
+  it("uses an environment option for validation without saving it in the embed", async () => {
+    const element = await mount<EdahaEmbedDialog>("edaha-embed-dialog");
+    const validator = vi.fn(async () => []);
+    const result = element.edit(
+      {
+        ...YOUTUBE,
+        options: {
+          label: {
+            type: "string",
+            $edahaField: { text: true, env: "LABEL", envValue: "from-env" },
+          },
+        },
+      },
+      value("youtube", "https://youtu.be/x"),
+      true,
+      validator,
+    );
+    await settle(element);
+    expect(find<HTMLInputElement>(element, "input").readOnly).toBe(true);
+    submit(element);
+    expect(await result).toEqual(value("youtube", "https://youtu.be/x"));
+    expect(validator).toHaveBeenCalledWith(
+      expect.objectContaining({ options: { label: "from-env" } }),
+    );
+  });
   it("should add an embed of a kind, asking only for its content", async () => {
     const element = await mount<EdahaEmbedDialog>("edaha-embed-dialog");
     const result = element.edit(YOUTUBE, value("youtube"), true);

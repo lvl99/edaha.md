@@ -33,6 +33,17 @@ const setup = async (
 };
 
 describe("edaha-metadata-field", () => {
+  it("makes environment-backed values read-only while saved values stay editable", async () => {
+    const schema: MetadataSchema = {
+      type: "string",
+      $edahaField: { text: true, env: "LABEL", envValue: "from-env" },
+    };
+    const { element } = await setup("label", schema, "from-env");
+    expect(find<HTMLInputElement>(element, "input").readOnly).toBe(true);
+    element.rawValue = "saved";
+    await element.updateComplete;
+    expect(find<HTMLInputElement>(element, "input").readOnly).toBe(false);
+  });
   it("keeps list indices and hidden values when editing conditionally hidden items", async () => {
     const schema: MetadataSchema = {
       title: "Items",

@@ -41,8 +41,12 @@ describe("parseConfig", () => {
       },
       types: {},
       plugins: [],
+      publishers: [],
+      publish: {},
       metadata: {},
       metadataGroups: {},
+      theme: undefined,
+      author: undefined,
     });
     expect(parseYaml(`${VALID}path: docs\n`).path).toBe("docs");
   });
@@ -129,6 +133,97 @@ describe("parseConfig", () => {
       expect(() => parseYaml(`${VALID}${settings}\n`), settings).toThrow(
         `edahaconfig.yml: ${message}`,
       );
+  });
+
+  it("should parse publish output targets", () => {
+    const config = parseYaml(
+      `${VALID}publish:\n  production:\n    sftp:\n      plugin: sftp\n      serverUrl: example.com\n`,
+    );
+    expect(config.publish).toEqual({
+      production: {
+        sftp: [{ plugin: "sftp", serverUrl: "example.com" }],
+      },
+    });
+  });
+
+  it("parses direct and named publishers and rejects invalid names", () => {
+    const config = parseYaml(`${VALID}publish:
+  development:
+    plugin: "@example/sftp"
+    name: Development
+  staging:
+    testing:
+      plugin: "@example/sftp"
+      name: Staging
+  production:
+    deploy:
+      - plugin: "@example/ftp"
+        name: "Production (ftp)"
+      - plugin: "@example/sftp"
+`);
+    expect(config.publish).toEqual({
+      development: { "": [{ plugin: "@example/sftp", name: "Development" }] },
+      staging: { testing: [{ plugin: "@example/sftp", name: "Staging" }] },
+      production: {
+        deploy: [
+          { plugin: "@example/ftp", name: "Production (ftp)" },
+          { plugin: "@example/sftp" },
+        ],
+      },
+    });
+    expect(() =>
+      parseYaml(
+        `${VALID}publish:\n  development:\n    plugin: x\n    name: ''\n`,
+      ),
+    ).toThrow('"publish.development.name" must be a non-empty string');
+  });
+
+  it("rejects a sensitive publisher literal while reading configuration", () => {
+    const plugin = {
+      name: "Test",
+      packageName: "@example/publisher",
+      options: {
+        token: { type: "string", $edahaField: { sensitive: true } },
+      },
+      publish: {},
+    };
+    const settings = {
+      ...parse(VALID),
+      plugins: [plugin],
+      publish: {
+        production: {
+          testing: [{ plugin: "@example/publisher", token: "private-value" }],
+        },
+      },
+    };
+    expect(() => parseConfig(settings)).toThrow(
+      'publish.production.testing[0]: Sensitive publisher option "token" must use an environment variable reference',
+    );
+    try {
+      parseConfig(settings);
+    } catch (error) {
+      expect((error as Error).message).not.toContain("private-value");
+    }
+  });
+
+  it("parses multiple services per target and rejects invalid service lists", () => {
+    const config = parseYaml(
+      `${VALID}publish:\n  production:\n    testing:\n      - plugin: "@example/first"\n      - plugin: "@example/second"\n`,
+    );
+    expect(config.publish.production?.testing).toEqual([
+      { plugin: "@example/first" },
+      { plugin: "@example/second" },
+    ]);
+    expect(() =>
+      parseYaml(`${VALID}publish:\n  production:\n    testing: []\n`),
+    ).toThrow(
+      '"publish.production.testing" must contain at least one publisher',
+    );
+    expect(() =>
+      parseYaml(`${VALID}publish:\n  production:\n    testing:\n      - {}\n`),
+    ).toThrow(
+      '"publish.production.testing[0].plugin" must be a non-empty plugin name',
+    );
   });
 
   it("should read embed plugins and reject anything else", () => {

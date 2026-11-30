@@ -196,6 +196,50 @@ describe("EditorApi", () => {
     );
   });
 
+  it("should read streamed publishing progress and return its final result", async () => {
+    const result = {
+      status: "completed" as const,
+      runs: [],
+    };
+    const events = [{ type: "build-start" }, { type: "complete", result }];
+    const bytes = new TextEncoder().encode(
+      `${events.map((event) => JSON.stringify(event)).join("\n")}\n`,
+    );
+    const fetch = vi.fn(async () => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(bytes.slice(0, 7));
+          controller.enqueue(bytes.slice(7));
+          controller.close();
+        },
+      });
+      return new Response(body, {
+        headers: { "Content-Type": "application/x-ndjson" },
+      });
+    });
+    const onProgress = vi.fn();
+    const api = new EditorApi(fetch);
+
+    await expect(api.publish({ kind: "save" }, onProgress)).resolves.toEqual(
+      result,
+    );
+    expect(onProgress.mock.calls.map(([event]) => event.type)).toEqual([
+      "build-start",
+      "complete",
+    ]);
+    expect(fetch).toHaveBeenCalledWith("/api/publish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: '{"kind":"save"}',
+    });
+  });
+
+  it("should keep accepting JSON publishing responses", async () => {
+    const result = { status: "completed" as const, runs: [] };
+    const api = new EditorApi(answer(200, result));
+    await expect(api.publish()).resolves.toEqual(result);
+  });
+
   it("should return nothing for 204 responses", async () => {
     expect(await new EditorApi(answer(204)).remove(LOCATION)).toBeUndefined();
   });

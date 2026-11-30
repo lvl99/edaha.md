@@ -1,4 +1,5 @@
 import { Hono, type Context } from "hono";
+import { createHmac, randomBytes } from "node:crypto";
 import { isSafeSharedPath, SHARED_FILES_TYPE } from "../sharedFiles/index.ts";
 import mime from "mime-types";
 import {
@@ -9,7 +10,16 @@ import {
   type EmbedPlugin,
   type EmbedSources,
 } from "@lvl99dotcom/edaha.md/embeds";
-import { withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import { buildSite, withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import { withFieldEnvironment } from "@lvl99dotcom/edaha.md/generator/fields";
+import {
+  buildPublishItems,
+  publisherPluginMatches,
+  resolvePublisherConfig,
+  runPublisher,
+  type PublishRunContext,
+  type PublishRunItem,
+} from "@lvl99dotcom/edaha.md/publishing";
 import type { Logger } from "@lvl99dotcom/edaha.md/generator/types";
 import {
   editorHtmlToMarkdown,
@@ -35,6 +45,9 @@ import type {
   EmbedInfo,
   EmbedValidation,
   MetadataValidation,
+  PublishProgressEvent,
+  PublishResult,
+  PublishOutputChoice,
 } from "../types/index.ts";
 
 /** Read search parameters as text or numbers, undefined when empty or not a number */
@@ -58,6 +71,31 @@ const FILE_KINDS: readonly FileKind[] = [
 
 /** The ways a file query can sort */
 const FILE_SORTS: readonly FileSort[] = ["name", "kind", "size", "location"];
+
+/** A readable label for a generated publishing item */
+const publishItemLabel = (item: PublishRunItem): string => {
+  if (item.kind === "article" && item.article)
+    return `${item.article.type}/${item.article.slug}`;
+  if (item.kind === "list" && item.list)
+    return `${item.list.type}/${item.list.slug}`;
+  return item.file.path;
+};
+
+/** The public URL of a generated file, with index pages shown as folders */
+const publishItemUrl = (siteUrl: string, filePath: string): string => {
+  const url = new URL(siteUrl);
+  const path = filePath
+    .replace(/^\/+/, "")
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+  const itemPath =
+    path === "index.html" ? "" : path.replace(/\/index\.html$/, "/");
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${itemPath}`;
+  url.search = "";
+  url.hash = "";
+  return url.href;
+};
 
 /**
  * Read a file query from a URL's search parameters, e.g. "?search=photo&kind=image&sort=size&order=desc&page=2".
@@ -412,6 +450,38 @@ export const createEditorApp = (
   }: EditorAppOptions,
 ): Hono => {
   const app = new Hono();
+  const choiceKey = randomBytes(32);
+
+  /** Identify a service without exposing its configuration, and detect changed configurations */
+  const serviceId = (
+    output: string,
+    target: string,
+    index: number,
+    config: object,
+  ) =>
+    createHmac("sha256", choiceKey)
+      .update(JSON.stringify([output, target, index, config]))
+      .digest("hex");
+
+  /** Build a browser-safe list of publisher choices */
+  const publishChoices = (
+    publish: Awaited<ReturnType<ArticleStore["publishing"]>>["publish"],
+  ): PublishOutputChoice[] =>
+    Object.entries(publish)
+      .map(([key, targets]) => ({
+        key,
+        targets: Object.entries(targets)
+          .filter(([, services]) => services.length > 0)
+          .map(([target, services]) => ({
+            key: target,
+            services: services.map((config, index) => ({
+              id: serviceId(key, target, index, config),
+              plugin: config.plugin,
+              ...(config.name ? { name: config.name } : {}),
+            })),
+          })),
+      }))
+      .filter((output) => output.targets.length > 0);
 
   /** The embed plugins: the config file's, then the given ones */
   const plugins = async () => withPlugins(await store.plugins(), givenPlugins);
@@ -540,6 +610,357 @@ export const createEditorApp = (
   app.get("/api/types", async (c) => c.json(await store.types()));
 
   app.get("/api/site", async (c) => c.json(await store.site()));
+  app.get("/api/publish/choices", async (c) =>
+    c.json(publishChoices((await store.publishing()).publish)),
+  );
+  app.post("/api/publish", async (c) => {
+    const body = await c.req.json<{
+      kind?: "build" | "save" | "delete";
+      type?: string;
+      article?: string;
+      output?: string[];
+      services?: string[];
+    }>();
+    const publishing = await store.publishing();
+    if (body.services !== undefined) {
+      const ids = publishChoices(publishing.publish).flatMap((output) =>
+        output.targets.flatMap((target) =>
+          target.services.map((service) => service.id),
+        ),
+      );
+      if (
+        !Array.isArray(body.services) ||
+        !body.services.length ||
+        body.services.some(
+          (id) => typeof id !== "string" || !ids.includes(id),
+        ) ||
+        new Set(body.services).size !== body.services.length
+      )
+        return c.json(
+          {
+            error:
+              "Publishing choices are invalid or have changed; select them again",
+          },
+          400,
+        );
+    }
+    const encoder = new TextEncoder();
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const emit = (event: PublishProgressEvent) => {
+          if (cancelled) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          } catch {
+            // A disconnected editor should not interrupt the server-side publish run.
+            cancelled = true;
+          }
+        };
+        const complete = (result: PublishResult) =>
+          emit({ type: "complete", result });
+
+        void (async () => {
+          try {
+            emit({ type: "build-start" });
+            const buildStart = Date.now();
+            let totalBytes = 0;
+            const location = store.publishLocation();
+            const result = await buildSite({
+              siteDir: location.siteDir,
+              configFile: location.configFile,
+              siteUrl: process.env.SITE_URL,
+              onFileGenerated: (file) => {
+                totalBytes += file.size;
+                emit({ type: "build-file", ...file });
+              },
+            });
+            emit({
+              type: "build-complete",
+              totalFiles: result.files.length,
+              totalBytes,
+              elapsedMs: Date.now() - buildStart,
+            });
+            const outputFilters = body.output ?? [];
+            const targets = Object.entries(publishing.publish)
+              .flatMap(([output, outputTargets]) =>
+                Object.entries(outputTargets)
+                  .filter(
+                    ([target]) =>
+                      !outputFilters.length ||
+                      outputFilters.includes(output) ||
+                      outputFilters.includes(`${output}.${target}`),
+                  )
+                  .flatMap(([target, services]) =>
+                    services.map((targetConfig, index) => ({
+                      output,
+                      target,
+                      targetConfig,
+                      id: serviceId(output, target, index, targetConfig),
+                    })),
+                  ),
+              )
+              .filter(
+                ({ id }) =>
+                  body.services === undefined || body.services.includes(id),
+              );
+            if (!targets.length) {
+              complete({
+                status: "errored",
+                errors: [
+                  Object.keys(publishing.publish).length
+                    ? "No publish targets matched"
+                    : "No publish targets are configured",
+                ],
+              });
+              return;
+            }
+
+            const kind = body.kind ?? "build";
+            const articles = result.articles.filter((article) => {
+              const typeMatches =
+                body.type === undefined || article.type === body.type;
+              const articleMatches =
+                body.article === undefined ||
+                body.article === article.slug ||
+                body.article === `${article.type}/${article.slug}`;
+              return typeMatches && articleMatches;
+            });
+            const lists =
+              body.type === undefined
+                ? (result.lists ?? [])
+                : (result.lists ?? []).filter(
+                    (list) => list.type === body.type,
+                  );
+            let items: PublishRunItem[];
+            if (kind === "delete" && body.article) {
+              const type = body.type ?? "";
+              const typeUrl =
+                result.site?.types[type]?.url?.replace(/^\/|\/$/g, "") ?? type;
+              const articlePath =
+                body.article === "index"
+                  ? `${typeUrl}/index.html`
+                  : `${typeUrl}/${body.article}/index.html`;
+              items = [
+                {
+                  kind: "asset",
+                  file: {
+                    name: "index.html",
+                    path: articlePath,
+                    size: 0,
+                    mimeType: "text/html",
+                    content: new Uint8Array(),
+                    contentDigest: "",
+                  },
+                },
+              ];
+            } else {
+              items = await buildPublishItems(result, articles, lists);
+            }
+            if (!result.site)
+              throw new Error("The generated site's URL is unavailable");
+            const siteUrl = result.site.url;
+
+            const totalItems = targets.length * items.length;
+            let completed = 0;
+            const runs: NonNullable<PublishResult["runs"]> = [];
+            for (const { output, target, targetConfig } of targets) {
+              const pluginName = String(targetConfig.plugin);
+              const plugin = publishing.publishers.find((candidate) =>
+                publisherPluginMatches(candidate, pluginName),
+              );
+              emit({
+                type: "publish-start",
+                output,
+                target,
+                plugin: pluginName,
+                total: items.length,
+                completed,
+                totalItems,
+              });
+              if (!plugin) {
+                const error = `Publisher plugin "${pluginName}" isn't loaded by "plugins"`;
+                const targetStart = Date.now();
+                for (const item of items) {
+                  completed++;
+                  emit({
+                    type: "publish-item",
+                    output,
+                    target,
+                    label: publishItemLabel(item),
+                    path: item.file.path,
+                    url: publishItemUrl(siteUrl, item.file.path),
+                    size: item.file.size,
+                    status: "errored",
+                    elapsedMs: 0,
+                    completed,
+                    totalItems,
+                    error,
+                  });
+                }
+                emit({
+                  type: "publish-complete",
+                  output,
+                  target,
+                  plugin: pluginName,
+                  total: items.length,
+                  totalBytes: items.reduce(
+                    (total, item) => total + item.file.size,
+                    0,
+                  ),
+                  elapsedMs: Date.now() - targetStart,
+                  status: "errored",
+                  completed,
+                  totalItems,
+                  error,
+                });
+                runs.push({
+                  output,
+                  target,
+                  plugin: pluginName,
+                  status: "errored",
+                  errors: [error],
+                });
+                continue;
+              }
+              const config = resolvePublisherConfig(
+                plugin,
+                targetConfig,
+                process.env,
+              );
+              const runContext: PublishRunContext = {
+                kind,
+                startTime: new Date(),
+                endTime: undefined,
+                status: "running",
+                errors: [],
+                config: { ...config, plugin: pluginName },
+                site: result.site,
+              };
+              const targetStart = Date.now();
+              const targetCompleted = new Set<PublishRunItem>();
+              type ItemProgress = {
+                item: PublishRunItem;
+                status: "completed" | "skipped" | "errored";
+                error?: Error;
+                elapsedMs: number;
+              };
+              const pending: (ItemProgress & { stagedAt: number })[] = [];
+              /** Emit one finished publishing item */
+              const reportItem = (progress: ItemProgress) => {
+                completed++;
+                targetCompleted.add(progress.item);
+                emit({
+                  type: "publish-item",
+                  output,
+                  target,
+                  label: publishItemLabel(progress.item),
+                  path: progress.item.file.path,
+                  url: publishItemUrl(siteUrl, progress.item.file.path),
+                  size: progress.item.file.size,
+                  status: progress.status,
+                  elapsedMs: progress.elapsedMs,
+                  completed,
+                  totalItems,
+                  ...(progress.error ? { error: progress.error.message } : {}),
+                });
+              };
+              await runPublisher(plugin, items, runContext, (progress) => {
+                if (
+                  plugin.publish.deferItemCompletion &&
+                  progress.status === "completed"
+                )
+                  pending.push({ ...progress, stagedAt: Date.now() });
+                else reportItem(progress);
+              });
+              for (const progress of pending)
+                reportItem(
+                  runContext.status === "completed"
+                    ? {
+                        ...progress,
+                        elapsedMs:
+                          progress.elapsedMs + Date.now() - progress.stagedAt,
+                      }
+                    : {
+                        ...progress,
+                        status: "errored",
+                        error:
+                          runContext.errors.at(-1)?.error ??
+                          new Error("Publisher did not complete"),
+                      },
+                );
+              for (const item of items.filter(
+                (item) => !targetCompleted.has(item),
+              )) {
+                completed++;
+                emit({
+                  type: "publish-item",
+                  output,
+                  target,
+                  label: publishItemLabel(item),
+                  path: item.file.path,
+                  url: publishItemUrl(siteUrl, item.file.path),
+                  size: item.file.size,
+                  status: "errored",
+                  elapsedMs: 0,
+                  completed,
+                  totalItems,
+                  error:
+                    runContext.errors.at(-1)?.error.message ??
+                    "Publisher stopped before processing this file",
+                });
+              }
+              emit({
+                type: "publish-complete",
+                output,
+                target,
+                plugin: pluginName,
+                total: items.length,
+                totalBytes: items.reduce(
+                  (total, item) => total + item.file.size,
+                  0,
+                ),
+                elapsedMs: Date.now() - targetStart,
+                status:
+                  runContext.status === "completed" ? "completed" : "errored",
+                completed,
+                totalItems,
+                ...(runContext.errors[0]
+                  ? { error: runContext.errors[0].error.message }
+                  : {}),
+              });
+              runs.push({
+                output,
+                target,
+                plugin: pluginName,
+                status: runContext.status,
+                errors: runContext.errors.map((error) => error.error.message),
+              });
+            }
+            complete({
+              status: runs.every((run) => run.status === "completed")
+                ? "completed"
+                : "errored",
+              runs,
+            });
+          } catch (error) {
+            complete({
+              status: "errored",
+              errors: [error instanceof Error ? error.message : String(error)],
+            });
+          } finally {
+            if (!cancelled) controller.close();
+          }
+        })();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return c.newResponse(stream, {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
+    });
+  });
 
   app.get("/api/metadata", async (c) => c.json(await store.metadataInfo()));
 
@@ -565,7 +986,9 @@ export const createEditorApp = (
           info,
           contentOptional,
           icon: editor?.icon,
-          options,
+          options: options
+            ? withFieldEnvironment(options, process.env)
+            : undefined,
         }),
       ),
     ),

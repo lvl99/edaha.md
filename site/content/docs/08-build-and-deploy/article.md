@@ -64,6 +64,12 @@ The website's address can also come from the `SITE_URL` environment variable or 
 SITE_URL=https://staging.example.com npx edaha build
 ```
 
+The `edaha` commands automatically load variables from a `.env` file in the site folder (or beside the config file when you use `--config`). Values already set in the shell take precedence. For example, put this in `.env` to set the address without adding it to the command:
+
+```dotenv
+SITE_URL=https://staging.example.com
+```
+
 ### Checking it locally
 
 The build folder is a complete website. Serve it with any static file server and open it in your browser:
@@ -81,6 +87,52 @@ Upload the contents of the build folder to your host's web root. That's all: the
 - **Next to another app:** set `publishDir` to the app's build folder, so the website is deployed with it. Use `reservedPaths` to keep articles off the app's routes.
 
 edaha.md's URLs start at the website's root (e.g. `/site.css`, `/news/`), so publish the website at the root of its domain or sub-domain.
+
+## Publishing with plugins
+
+Install a publisher package, add it to `plugins`, and configure named targets under `publish`:
+
+```sh
+edaha publish
+edaha publish --type page
+edaha publish --article "page/home"
+edaha publish --output production
+edaha publish --output "production.sftp"
+```
+
+Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.
+
+FTP and SFTP publishers upload up to five files at a time by default, using separate connections. Set `concurrentUploads` on a target to change the maximum number of connections. It must be a positive integer; use `1` for sequential uploads. The server must allow the configured number of connections.
+
+Publisher plugins can opt into parallel build and save items with `publish.concurrency`, either as a number or a function of the run context. The `beforeAll` hook receives the worker count as its third argument, and the item hook receives a zero-based worker index, which can identify resources reserved for that worker. Other publishers and delete runs remain sequential; cleanup waits for active items to finish.
+
+Publishers that stage files until their final hook can set `publish.deferItemCompletion` to report successful items in the editor only after that hook succeeds.
+
+A publisher option can name its default environment variable with `$edahaField.env`. An explicitly configured value or `env` reference takes precedence; when the variable is absent, the option's default is used if present. Options marked `$edahaField.sensitive` may only be supplied through environment variables, and cannot have literal defaults. Publisher credentials remain on the backend, but publisher plugins control their own file and network operations.
+
+For GitHub Pages branch deployment, install `@lvl99dotcom/edaha-plugin-github-pages` and configure the repository, branch and token:
+
+```yaml
+plugins:
+  - "@lvl99dotcom/edaha-plugin-github-pages"
+
+publish:
+  production:
+    github:
+      plugin: "@lvl99dotcom/edaha-plugin-github-pages"
+      repository: "owner/repository"
+      branch: "gh-pages"
+      token:
+        env: "EDAHA_PLUGIN_GITHUB_PAGES_TOKEN"
+      cname: "www.example.com"
+      noJekyll: true
+```
+
+The plugin clones the deployment branch, replaces full-build output or updates save/delete paths, adds `.nojekyll`, optionally writes `CNAME`, and pushes only if the branch changed.
+
+For a [fine-grained personal access token](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens), choose the repository's owner as the resource owner, select the target repository, and grant **Repository permissions > Contents: Read and write**. **Metadata** read access is automatic; a Pages permission is not required for the Git push. A classic token needs `public_repo` for a public repository or `repo` for a private repository, with broader access than a fine-grained token. If the push changes `.github/workflows` files, it also needs **Workflows: Read and write** or the classic `workflow` scope.
+
+The token owner must have write access and be allowed to push to the deployment branch. An organization may require token approval or, for classic tokens, SSO authorization. If a push returns 403, check the token's repository selection, permissions and expiration, account access, organization policies, and branch rules. Keep the token in the site's `.env` file, not source control; shell variables take precedence over `.env`, and a running editor must be restarted after changes.
 
 ### Example: GitHub Pages
 

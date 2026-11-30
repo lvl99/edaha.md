@@ -73,18 +73,26 @@ The build writes the website into `my-site/build`. The editor runs at [http://12
 edaha build    # Build the site into the config file's outputDir (and copy it into publishDir, if set)
 edaha check    # Check the site's and theme's templates for problems, by file and line, without building (--render: and render every page)
 edaha editor   # Run the local article editor (only reachable from this computer)
+edaha publish  # Build and publish through configured publisher plugins
 ```
 
-| Option                  | Command | Description                                                                          |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------ |
-| `-c`, `--config <file>` | all     | The config file. Default: the first one found (see [Config file](#config-file))      |
-| `--dir <folder>`        | all     | The folder to look for a config file in. Default: the current folder                 |
-| `--site-url <url>`      | build   | The website's absolute URL, for feeds. Default: `SITE_URL`, then `siteUrl` in config |
-| `--output-dir <folder>` | build   | Build into this folder instead of `outputDir`, without copying into `publishDir`     |
-| `--render`              | check   | Also render every page as the build would, without writing anything                  |
-| `--port <number>`       | editor  | The port to listen on. Default: 5180                                                 |
-| `-h`, `--help`          |         | Show help                                                                            |
-| `-v`, `--version`       |         | Show the version                                                                     |
+| Option                   | Command | Description                                                                          |
+| ------------------------ | ------- | ------------------------------------------------------------------------------------ |
+| `-c`, `--config <file>`  | all     | The config file. Default: the first one found (see [Config file](#config-file))      |
+| `--dir <folder>`         | all     | The folder to look for a config file in. Default: the current folder                 |
+| `--site-url <url>`       | build   | The website's absolute URL, for feeds. Default: `SITE_URL`, then `siteUrl` in config |
+| `--output-dir <folder>`  | build   | Build into this folder instead of `outputDir`, without copying into `publishDir`     |
+| `--render`               | check   | Also render every page as the build would, without writing anything                  |
+| `--port <number>`        | editor  | The port to listen on. Default: 5180                                                 |
+| `-t`, `--type <name>`    | publish | Publish an article type (repeatable)                                                 |
+| `-a`, `--article <name>` | publish | Publish an article slug or `type/slug` (repeatable)                                  |
+| `-o`, `--output <name>`  | publish | Publish to an output or `output.target` (repeatable)                                 |
+| `-h`, `--help`           |         | Show help                                                                            |
+| `-v`, `--version`        |         | Show the version                                                                     |
+
+### Environment variables
+
+The `edaha` commands automatically load variables from `.env` in the site folder (the folder selected by `--dir`, or the current folder by default). When you pass `--config`, edaha.md loads `.env` beside that config file instead. Variables already set in the shell take precedence. Keep secrets in `.env` out of source control.
 
 > For more information, see [Build & deploy](https://edaha.md/docs/08-build-and-deploy/) and [WYSIWYG Editor](https://edaha.md/docs/09-wysiwyg-editor/).
 
@@ -238,6 +246,8 @@ pnpm site:dev       # build and serve site/ at http://127.0.0.1:8449, rebuilding
 pnpm site:publish   # build site/ and publish it to the gh-pages branch (GitHub Pages); --dry-run to see what would be published
 ```
 
+The development editor also loads `.env` from `EDAHA_SITE_DIR` without overriding shell variables. Restart it after changing `.env`.
+
 ### Project layout
 
 - `packages/edaha/` (`@lvl99dotcom/edaha.md`):
@@ -253,6 +263,7 @@ pnpm site:publish   # build site/ and publish it to the gh-pages branch (GitHub 
   - `src/shared/tests/`: test helpers.
 - `packages/edaha-theme-default/` (`@lvl99dotcom/edaha-theme-default`): the default templates and stylesheet.
 - `packages/edaha-plugin-youtube/`, `packages/edaha-plugin-bandcamp/`, `packages/edaha-plugin-mermaidjs/`, `packages/edaha-plugin-toc/`, `packages/edaha-plugin-codehighlight/`: embed plugins.
+- `packages/edaha-plugin-ftp/`, `packages/edaha-plugin-sftp/`, `packages/edaha-plugin-github-pages/`: publisher plugins.
 - `scripts/`: the `site:*` scripts for edaha.md's own website.
 - `site/`: edaha.md's own website and docs.
 

@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import type { EmbedPlugin } from "@lvl99dotcom/edaha.md/embeds";
+import type { PublisherPlugin } from "@lvl99dotcom/edaha.md/publishing";
+import { githubPages } from "@lvl99dotcom/edaha-plugin-github-pages";
 import {
   articleQuery,
   createEditorApp,
@@ -23,6 +25,15 @@ const FIXTURE = fileURLToPath(
   ),
 );
 const ORIGIN = "http://127.0.0.1:5180";
+
+/** Create a promise controlled by the test */
+const deferred = () => {
+  let resolve!: (value: undefined) => void;
+  const promise = new Promise<undefined>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+};
 
 /** An embed plugin for tests: a frame, with a stylesheet and a script once per page, and its own look in the editor */
 const MEDIA = {
@@ -92,6 +103,330 @@ const ARTICLE = {
 };
 
 describe("createEditorApp", () => {
+  it("exposes only safe choices and publishes only the selected service", async () => {
+    const { app, dir, store } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const item = vi.fn(async (_item, context) => {
+      expect(context.config.path).toBe("second");
+    });
+    const publish = {
+      production: {
+        testing: [
+          {
+            plugin: "@example/test",
+            name: "First",
+            path: "first",
+            password: { env: "PRIVATE_NAME" },
+          },
+          { plugin: "@example/test", name: "Second", path: "second" },
+        ],
+      },
+    };
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers: [
+        {
+          name: "Test",
+          packageName: "@example/test",
+          options: {},
+          publish: { item },
+        },
+      ],
+      publish,
+    });
+    const response = await app.request("/api/publish/choices");
+    const text = await response.text();
+    expect(text).not.toContain("PRIVATE_NAME");
+    expect(text).not.toContain("password");
+    expect(text).not.toContain('"path"');
+    const choices = JSON.parse(text);
+    const services = choices[0].targets[0].services;
+    expect(services.map((service: { name: string }) => service.name)).toEqual([
+      "First",
+      "Second",
+    ]);
+    expect(services[0].id).not.toBe(services[1].id);
+    const result = await app.request(
+      "/api/publish",
+      json("POST", { services: [services[1].id] }),
+    );
+    const events = (await result.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1).result.status).toBe("completed");
+    expect(item).toHaveBeenCalled();
+    expect(
+      events.filter((event) => event.type === "publish-start"),
+    ).toHaveLength(1);
+
+    expect(
+      (await app.request("/api/publish", json("POST", { services: [] })))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await app.request(
+          "/api/publish",
+          json("POST", { services: [services[1].id, services[1].id] }),
+        )
+      ).status,
+    ).toBe(400);
+    publish.production.testing[1]!.path = "changed";
+    expect(
+      (
+        await app.request(
+          "/api/publish",
+          json("POST", { services: [services[1].id] }),
+        )
+      ).status,
+    ).toBe(400);
+  });
+
+  it("publishes every service in a selected target and reports progress per service", async () => {
+    const { app, dir, store } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const first = vi.fn(async () => {});
+    const second = vi.fn(async () => {});
+    const publishers: PublisherPlugin[] = [
+      {
+        name: "First",
+        packageName: "@example/first",
+        options: {},
+        publish: { item: first },
+      },
+      {
+        name: "Second",
+        packageName: "@example/second",
+        options: {},
+        publish: { item: second },
+      },
+    ];
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers,
+      publish: {
+        production: {
+          testing: [
+            { plugin: "@example/first" },
+            { plugin: "@example/second" },
+          ],
+          other: [{ plugin: "@example/first" }],
+        },
+      },
+    });
+    const response = await app.request(
+      "/api/publish",
+      json("POST", { kind: "build", output: ["production.testing"] }),
+    );
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const starts = events.filter((event) => event.type === "publish-start");
+    expect(starts.map((event) => event.plugin)).toEqual([
+      "@example/first",
+      "@example/second",
+    ]);
+    expect(first).toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(first.mock.calls.length);
+    expect(starts[0].totalItems).toBe(first.mock.calls.length * 2);
+    expect(events.at(-1)).toMatchObject({
+      result: {
+        status: "completed",
+        runs: [
+          { target: "testing", plugin: "@example/first" },
+          { target: "testing", plugin: "@example/second" },
+        ],
+      },
+    });
+  });
+
+  it("reports public file URLs using SITE_URL, including subpaths and escaped file names", async () => {
+    vi.stubEnv("SITE_URL", "https://public.example/base/");
+    try {
+      const { app, dir, store } = await setup();
+      const configPath = join(dir, "edahaconfig.yml");
+      const config = await readFile(configPath, "utf8");
+      await writeFile(
+        configPath,
+        `siteUrl: https://other.example\n${config.replace("publishDir: ../site\n", "")}`,
+      );
+      await mkdir(join(dir, "static"), { recursive: true });
+      await writeFile(join(dir, "static", "image #?.png"), "image");
+      const publisher: PublisherPlugin = {
+        name: "Test",
+        packageName: "@example/test",
+        options: {},
+        publish: {},
+      };
+      vi.spyOn(store, "publishing").mockResolvedValue({
+        publishers: [publisher],
+        publish: { production: { testing: [{ plugin: "@example/test" }] } },
+      });
+      const response = await app.request(
+        "/api/publish",
+        json("POST", { kind: "build" }),
+      );
+      const events = (await response.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const progress = events.filter((event) => event.type === "publish-item");
+      expect(progress).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: "news/first/index.html",
+            url: "https://public.example/base/news/first/",
+          }),
+          expect.objectContaining({
+            path: "news/index.html",
+            url: "https://public.example/base/news/",
+          }),
+          expect.objectContaining({
+            path: "news/feed.xml",
+            url: "https://public.example/base/news/feed.xml",
+          }),
+          expect.objectContaining({
+            path: "image #?.png",
+            url: "https://public.example/base/image%20%23%3F.png",
+          }),
+        ]),
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("reports each file once when concurrent publishing aborts out of order", async () => {
+    const { app, dir, store } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const gate = deferred();
+    const failed = deferred();
+    const publisher: PublisherPlugin = {
+      name: "Parallel",
+      packageName: "@example/parallel",
+      options: {},
+      publish: {
+        concurrency: 5,
+        item: async (_item, _context, worker) => {
+          if (worker === 1) throw new Error("Upload failed");
+          await gate.promise;
+        },
+        catch: async () => {
+          failed.resolve(undefined);
+          throw new Error("Publisher stopped");
+        },
+      },
+    };
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers: [publisher],
+      publish: { production: { testing: [{ plugin: "@example/parallel" }] } },
+    });
+    const response = await app.request(
+      "/api/publish",
+      json("POST", { kind: "build", output: ["production.testing"] }),
+    );
+    const body = response.text();
+    await failed.promise;
+    gate.resolve(undefined);
+    const events = (await body)
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const start = events.find((event) => event.type === "publish-start");
+    const progress = events.filter((event) => event.type === "publish-item");
+    expect(start.totalItems).toBeGreaterThan(5);
+    expect(progress).toHaveLength(start.totalItems);
+    expect(new Set(progress.map((event) => event.path)).size).toBe(
+      start.totalItems,
+    );
+    expect(
+      progress.filter((event) => event.error === "Publisher stopped"),
+    ).toHaveLength(start.totalItems - 5);
+    expect(events.at(-1).result.status).toBe("errored");
+  });
+
+  it.each([
+    { fails: false, status: "completed" },
+    { fails: true, status: "errored" },
+  ])(
+    "reports staged files after the final step: $status",
+    async ({ fails, status }) => {
+      const { app, dir, store } = await setup();
+      const configPath = join(dir, "edahaconfig.yml");
+      const config = await readFile(configPath, "utf8");
+      await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+      const publisher: PublisherPlugin = {
+        ...githubPages,
+        publish: {
+          ...githubPages.publish,
+          beforeAll: async () => {},
+          item: async () => {},
+          finally: async () => {
+            if (fails) throw new Error("Push failed");
+          },
+        },
+      };
+      vi.spyOn(store, "publishing").mockResolvedValue({
+        publishers: [publisher],
+        publish: {
+          production: {
+            testing: [{ plugin: "@lvl99dotcom/edaha-plugin-github-pages" }],
+          },
+        },
+      });
+      const response = await app.request(
+        "/api/publish",
+        json("POST", { kind: "build" }),
+      );
+      const events = (await response.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const progress = events.filter((event) => event.type === "publish-item");
+      expect(progress.length).toBeGreaterThan(0);
+      expect(progress.every((event) => event.status === status)).toBe(true);
+      if (fails)
+        expect(progress.every((event) => event.error === "Push failed")).toBe(
+          true,
+        );
+      expect(events.at(-1).result.status).toBe(status);
+    },
+  );
+
+  it("streams build-file progress and a final publishing result", async () => {
+    const { app, dir } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const response = await app.request(
+      "/api/publish",
+      json("POST", { kind: "build" }),
+    );
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    expect(response.headers.get("content-type")).toContain(
+      "application/x-ndjson",
+    );
+    expect(events[0]).toEqual({ type: "build-start" });
+    expect(events.some((event) => event.type === "build-file")).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      result: {
+        status: "errored",
+        errors: ["No publish targets are configured"],
+      },
+    });
+  });
+
   it("should refuse changes from other origins", async () => {
     const { app } = await setup();
     for (const origin of [undefined, "https://evil.example"]) {

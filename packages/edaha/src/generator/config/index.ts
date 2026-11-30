@@ -1,6 +1,13 @@
 import { isAbsolute, normalize, sep } from "node:path";
 import { checkEmbedPlugins } from "../../embeds/index.ts";
 import type { EmbedPlugin } from "../../embeds/types/index.ts";
+import type { PublisherPlugin, PublishConfig } from "../../publishing/types.ts";
+import {
+  checkPublisherPlugins,
+  isPublisherPlugin,
+  publisherPluginMatches,
+  validatePublisherConfig,
+} from "../../publishing/index.ts";
 import { isSlug, slugify } from "../slug/index.ts";
 import type { AuthorConfig } from "../article/index.ts";
 import {
@@ -103,6 +110,10 @@ export interface EdahaConfig {
    * a JavaScript config file can also give the plugins themselves. Default: none
    */
   plugins: EmbedPlugin[];
+  /** Publisher plugins loaded from `plugins` or JavaScript configuration. Default: none */
+  publishers: PublisherPlugin[];
+  /** Publisher output targets, by output key and target key. Default: none */
+  publish: PublishConfig;
   /** Custom metadata fields' JSON Schemas, by the key articles store their values under. Default: none */
   metadata: MetadataDefinitions;
   /** Groups of settings in the editor, besides the built-in ones, by key. Default: none */
@@ -146,6 +157,7 @@ const CONFIG_KEYS = [
   "files",
   "types",
   "plugins",
+  "publish",
   "metadata",
   "metadataGroups",
   "author",
@@ -403,9 +415,12 @@ const parseSourceFolders = (
  * Read the optional embed plugins. Package names in the config file are loaded by loadSiteConfig before this, so only
  * plugin objects are left.
  */
-const parsePlugins = (data: Record<string, unknown>): EmbedPlugin[] => {
+const parsePlugins = (
+  data: Record<string, unknown>,
+): { embeds: EmbedPlugin[]; publishers: PublisherPlugin[] } => {
   const value = data.plugins;
-  if (value === undefined || value === null) return [];
+  if (value === undefined || value === null)
+    return { embeds: [], publishers: [] };
   if (!Array.isArray(value))
     throw new Error(
       '"plugins" must be a list of embed plugin package names (or, in a JavaScript config file, embed plugins)',
@@ -414,7 +429,75 @@ const parsePlugins = (data: Record<string, unknown>): EmbedPlugin[] => {
     throw new Error(
       '"plugins" package names are loaded by loadSiteConfig; pass embed plugins to parseConfig',
     );
-  return checkEmbedPlugins(value);
+  const embeds = value.filter((plugin) => !isPublisherPlugin(plugin));
+  const publishers = value.filter((plugin) => isPublisherPlugin(plugin));
+  return {
+    embeds: checkEmbedPlugins(embeds),
+    publishers: checkPublisherPlugins(publishers),
+  };
+};
+
+/** Read and validate publishing output targets */
+const parsePublish = (value: unknown): PublishConfig => {
+  if (value === undefined || value === null) return {};
+  const outputs = asMap(value, '"publish"');
+  return Object.fromEntries(
+    Object.entries(outputs).map(([output, rawTargets]) => {
+      if (!isSlug(output))
+        throw new Error(
+          `"publish" output keys must be lowercase kebab-case, got "${output}"`,
+        );
+      const targets = asMap(rawTargets, `"publish.${output}"`);
+      const direct = typeof targets.plugin === "string";
+      const entries: [string, unknown][] = direct
+        ? [["", targets]]
+        : Object.entries(targets);
+      return [
+        output,
+        Object.fromEntries(
+          entries.map(([target, rawConfig]) => {
+            if (!direct && !isSlug(target))
+              throw new Error(
+                `"publish.${output}" target keys must be lowercase kebab-case, got "${target}"`,
+              );
+            const services = Array.isArray(rawConfig) ? rawConfig : [rawConfig];
+            if (!services.length)
+              throw new Error(
+                `"publish.${output}.${target}" must contain at least one publisher`,
+              );
+            return [
+              target,
+              services.map((service, index) => {
+                const path = target
+                  ? `publish.${output}.${target}`
+                  : `publish.${output}`;
+                const field = Array.isArray(rawConfig)
+                  ? `"${path}[${index}]"`
+                  : `"${path}"`;
+                const targetConfig = asMap(service, field);
+                if (
+                  typeof targetConfig.plugin !== "string" ||
+                  !targetConfig.plugin.trim()
+                )
+                  throw new Error(
+                    `${field.slice(0, -1)}.plugin" must be a non-empty plugin name`,
+                  );
+                if (
+                  targetConfig.name !== undefined &&
+                  (typeof targetConfig.name !== "string" ||
+                    !targetConfig.name.trim())
+                )
+                  throw new Error(
+                    `${field.slice(0, -1)}.name" must be a non-empty string`,
+                  );
+                return targetConfig;
+              }),
+            ];
+          }),
+        ),
+      ];
+    }),
+  ) as PublishConfig;
 };
 
 const parseReservedPaths = (data: Record<string, unknown>): string[] => {
@@ -518,6 +601,24 @@ const validateConfig = (data: unknown): EdahaConfig => {
         throw new Error(
           `"types.${type}.metadata" lists "${key}", which isn't defined in "metadata"`,
         );
+  const parsedPlugins = parsePlugins(fields);
+  const publish = parsePublish(fields.publish);
+  for (const [output, targets] of Object.entries(publish))
+    for (const [target, services] of Object.entries(targets))
+      services.forEach((service, index) => {
+        const plugin = parsedPlugins.publishers.find((candidate) =>
+          publisherPluginMatches(candidate, service.plugin),
+        );
+        if (!plugin) return;
+        try {
+          validatePublisherConfig(plugin, service);
+        } catch (error) {
+          throw new Error(
+            `publish.${output}${target ? `.${target}` : ""}[${index}]: ${(error as Error).message}`,
+            { cause: error },
+          );
+        }
+      });
   return {
     name: requireString(fields, "name"),
     description: requireString(fields, "description"),
@@ -529,7 +630,9 @@ const validateConfig = (data: unknown): EdahaConfig => {
     publishDir: optionalString(fields, "publishDir"),
     siteUrl: parseSiteUrl(fields),
     reservedPaths: parseReservedPaths(fields),
-    plugins: parsePlugins(fields),
+    plugins: parsedPlugins.embeds,
+    publishers: parsedPlugins.publishers,
+    publish,
     metadata,
     metadataGroups,
     author: parseAuthor(fields.author, '"author"'),
