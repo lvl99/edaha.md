@@ -2,13 +2,19 @@ import { createHash } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import mime from "mime-types";
+import {
+  resolveFields,
+  withFieldEnvironment,
+} from "../generator/fields/index.ts";
 import type { BuildResult } from "../generator/build/index.ts";
+import type { MetadataSchema } from "../generator/metadata/index.ts";
 import type {
   TemplateDataArticle,
   TemplateDataList,
 } from "../generator/types/index.ts";
 import type {
   PublishFile,
+  PublishOutputTargetConfig,
   PublisherPlugin,
   PublishRunContext,
   PublishRunItem,
@@ -28,10 +34,20 @@ export const isPublisherPlugin = (value: unknown): value is PublisherPlugin => {
   return (
     typeof plugin.name === "string" &&
     plugin.name.trim() !== "" &&
+    (plugin.packageName === undefined ||
+      (typeof plugin.packageName === "string" &&
+        plugin.packageName.trim() !== "")) &&
     !!plugin.options &&
     typeof plugin.options === "object" &&
     !Array.isArray(plugin.options) &&
     !!publish &&
+    (publish.deferItemCompletion === undefined ||
+      typeof publish.deferItemCompletion === "boolean") &&
+    (publish.concurrency === undefined ||
+      typeof publish.concurrency === "function" ||
+      (typeof publish.concurrency === "number" &&
+        Number.isSafeInteger(publish.concurrency) &&
+        publish.concurrency > 0)) &&
     ["beforeAll", "item", "catch", "finally"].every(
       (name) =>
         publish[name] === undefined || typeof publish[name] === "function",
@@ -39,11 +55,18 @@ export const isPublisherPlugin = (value: unknown): value is PublisherPlugin => {
   );
 };
 
-/** Validate a list of publisher plugins, requiring a unique name */
+/** Whether a publisher matches a configured package name */
+export const publisherPluginMatches = (
+  plugin: PublisherPlugin,
+  identifier: string,
+): boolean => plugin.packageName === identifier;
+
+/** Validate publisher plugins, requiring unique display and package names */
 export const checkPublisherPlugins = (
   plugins: unknown[],
 ): PublisherPlugin[] => {
   const names = new Set<string>();
+  const identifiers = new Set<string>();
   return plugins.map((plugin) => {
     if (!isPublisherPlugin(plugin))
       throw new Error(
@@ -53,6 +76,13 @@ export const checkPublisherPlugins = (
       throw new Error(
         `"publishers" has more than one plugin named "${plugin.name}"`,
       );
+    if (plugin.packageName !== undefined) {
+      if (identifiers.has(plugin.packageName))
+        throw new Error(
+          `"publishers" has more than one plugin identified by "${plugin.packageName}"`,
+        );
+      identifiers.add(plugin.packageName);
+    }
     names.add(plugin.name);
     return plugin;
   });
@@ -164,6 +194,99 @@ export const resolvePublisherSecret = (
   return value;
 };
 
+/** Check sensitive options are configured only through environment references */
+export const validatePublisherConfig = (
+  plugin: PublisherPlugin,
+  config: PublishOutputTargetConfig,
+): void => {
+  const check = (
+    schema: MetadataSchema,
+    value: unknown,
+    path: string,
+  ): void => {
+    const field = schema.$edahaField;
+    if (field?.sensitive === true) {
+      if (schema.type !== "string")
+        throw new Error(
+          `Sensitive publisher option "${path}" must be a string field`,
+        );
+      if (field.defaultValue !== undefined || schema.default !== undefined)
+        throw new Error(
+          `Sensitive publisher option "${path}" cannot have a literal default`,
+        );
+      if (value !== undefined) {
+        const reference =
+          value && typeof value === "object" && !Array.isArray(value)
+            ? (value as Record<string, unknown>)
+            : undefined;
+        if (
+          !reference ||
+          Object.keys(reference).length !== 1 ||
+          typeof reference.env !== "string" ||
+          !reference.env.trim()
+        )
+          throw new Error(
+            `Sensitive publisher option "${path}" must use an environment variable reference`,
+          );
+      }
+      return;
+    }
+    const object =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : undefined;
+    for (const [key, child] of Object.entries(schema.properties ?? {}))
+      check(child, object?.[key], `${path}.${key}`);
+    const items = schema.items;
+    if (items) {
+      if (Array.isArray(value) && value.length)
+        value.forEach((item, index) => check(items, item, `${path}[${index}]`));
+      else check(items, undefined, `${path}[]`);
+    }
+    if (schema.default !== undefined)
+      check({ ...schema, default: undefined }, schema.default, path);
+  };
+  for (const [key, schema] of Object.entries(plugin.options))
+    check(schema, config[key], key);
+};
+
+/** Resolve publisher option environment references and schema defaults */
+export const resolvePublisherConfig = (
+  plugin: PublisherPlugin,
+  config: PublishOutputTargetConfig,
+  env: Record<string, string | undefined>,
+): PublishOutputTargetConfig => {
+  validatePublisherConfig(plugin, config);
+  const resolveValue = (value: unknown, schema?: MetadataSchema): unknown => {
+    if (schema?.$edahaField?.sensitive === true)
+      return resolvePublisherSecret(value, env);
+    if (Array.isArray(value) && schema?.items)
+      return value.map((item) => resolveValue(item, schema.items));
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      if (schema?.properties)
+        return Object.fromEntries(
+          Object.entries(value).map(([key, child]) => [
+            key,
+            resolveValue(child, schema.properties?.[key]),
+          ]),
+        );
+      return resolvePublisherSecret(value, env);
+    }
+    return value;
+  };
+  const values = Object.fromEntries(
+    Object.entries(config).map(([key, value]) => [
+      key,
+      resolveValue(value, plugin.options[key]),
+    ]),
+  );
+  return {
+    ...resolveFields(withFieldEnvironment(plugin.options, env, true), values)
+      .values,
+    plugin: config.plugin,
+  };
+};
+
 /** Run one publisher against a build/save/delete item set */
 export const runPublisher = async (
   plugin: PublisherPlugin,
@@ -180,32 +303,65 @@ export const runPublisher = async (
   context.errors = [];
   context.endTime = undefined;
   try {
-    await plugin.publish.beforeAll?.(items, context);
-    for (const item of items) {
-      const startTime = Date.now();
-      try {
-        const result = await plugin.publish.item?.(item, context);
-        onItem?.({
-          item,
-          status: result === false ? "skipped" : "completed",
-          elapsedMs: Date.now() - startTime,
-        });
-      } catch (error) {
-        const publishedError: PublishRunItemError = {
-          timestamp: new Date(),
-          error: error as Error,
-          item,
-        };
-        context.errors.push(publishedError);
-        onItem?.({
-          item,
-          status: "errored",
-          error: publishedError.error,
-          elapsedMs: Date.now() - startTime,
-        });
-        await plugin.publish.catch?.(publishedError, context);
+    const configuredConcurrency =
+      typeof plugin.publish.concurrency === "function"
+        ? plugin.publish.concurrency(context)
+        : (plugin.publish.concurrency ?? 1);
+    if (
+      !Number.isSafeInteger(configuredConcurrency) ||
+      configuredConcurrency < 1
+    )
+      throw new Error("Publisher concurrency must be a positive integer");
+    const concurrency = context.kind === "delete" ? 1 : configuredConcurrency;
+    const workerCount = Math.min(concurrency, items.length);
+    await plugin.publish.beforeAll?.(items, context, workerCount);
+    let next = 0;
+    let stopped = false;
+    let stopError: unknown;
+    /** Process items on one worker until the queue is empty or aborted */
+    const work = async (workerIndex: number): Promise<void> => {
+      while (!stopped && next < items.length) {
+        const item = items[next++] as PublishRunItem;
+        const startTime = Date.now();
+        try {
+          const result = await plugin.publish.item?.(
+            item,
+            context,
+            workerIndex,
+          );
+          onItem?.({
+            item,
+            status: result === false ? "skipped" : "completed",
+            elapsedMs: Date.now() - startTime,
+          });
+        } catch (error) {
+          const publishedError: PublishRunItemError = {
+            timestamp: new Date(),
+            error: error as Error,
+            item,
+          };
+          context.errors.push(publishedError);
+          try {
+            onItem?.({
+              item,
+              status: "errored",
+              error: publishedError.error,
+              elapsedMs: Date.now() - startTime,
+            });
+            await plugin.publish.catch?.(publishedError, context);
+          } catch (error) {
+            if (!stopped) {
+              stopped = true;
+              stopError = error;
+            }
+          }
+        }
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: workerCount }, (_, index) => work(index)),
+    );
+    if (stopped) throw stopError;
   } catch (error) {
     context.errors.push({
       timestamp: new Date(),

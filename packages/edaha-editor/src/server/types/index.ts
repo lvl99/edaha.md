@@ -27,6 +27,7 @@ export interface PublishResult {
   runs?: {
     output: string;
     target: string;
+    plugin: string;
     status: "running" | "errored" | "completed";
     errors: string[];
   }[];
@@ -52,6 +53,7 @@ export type PublishProgressEvent =
       type: "publish-start";
       output: string;
       target: string;
+      plugin: string;
       total: number;
       completed: number;
       totalItems: number;
@@ -62,6 +64,7 @@ export type PublishProgressEvent =
       target: string;
       label: string;
       path: string;
+      url: string;
       size: number;
       status: "completed" | "skipped" | "errored";
       elapsedMs: number;
@@ -73,6 +76,7 @@ export type PublishProgressEvent =
       type: "publish-complete";
       output: string;
       target: string;
+      plugin: string;
       total: number;
       totalBytes: number;
       elapsedMs: number;

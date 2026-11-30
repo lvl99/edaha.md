@@ -1230,6 +1230,38 @@ describe("buildSite", () => {
 });
 
 describe("buildSite custom metadata", () => {
+  it("uses an environment field in generated metadata without writing it to the article", async () => {
+    const space = await workspace();
+    vi.stubEnv("EDAHA_TEST_LABEL", "from-env");
+    try {
+      await writeSiteFile(
+        space,
+        "edahaconfig.yml",
+        `${await readFile(join(FIXTURE, "edahaconfig.yml"), "utf8")}\nmetadata:\n  label:\n    type: string\n    $edahaField: { text: true, env: EDAHA_TEST_LABEL }\n`,
+      );
+      await writeArticle(
+        space,
+        "page/env",
+        "<!--yaml\ndate: 2026-10-19\n-->\n# Env",
+      );
+      await writeSiteFile(
+        space,
+        "templates/page/single.njk",
+        "{{ article.meta.label }}",
+      );
+      const { read } = await build(space);
+      expect(await read("page/env/index.html")).toContain("from-env");
+      expect(
+        await readFile(
+          join(space.siteDir, "articles/page/env/article.md"),
+          "utf8",
+        ),
+      ).not.toContain("from-env");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("should give templates the valid values of the type's fields, warning about problems", async () => {
     const space = await workspace();
     // Pages use "featured" and "rating", not "credit"

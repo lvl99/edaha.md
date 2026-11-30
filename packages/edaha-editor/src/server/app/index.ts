@@ -10,9 +10,11 @@ import {
   type EmbedSources,
 } from "@lvl99dotcom/edaha.md/embeds";
 import { buildSite, withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import { withFieldEnvironment } from "@lvl99dotcom/edaha.md/generator/fields";
 import {
   buildPublishItems,
-  resolvePublisherSecret,
+  publisherPluginMatches,
+  resolvePublisherConfig,
   runPublisher,
   type PublishRunContext,
   type PublishRunItem,
@@ -75,6 +77,22 @@ const publishItemLabel = (item: PublishRunItem): string => {
   if (item.kind === "list" && item.list)
     return `${item.list.type}/${item.list.slug}`;
   return item.file.path;
+};
+
+/** The public URL of a generated file, with index pages shown as folders */
+const publishItemUrl = (siteUrl: string, filePath: string): string => {
+  const url = new URL(siteUrl);
+  const path = filePath
+    .replace(/^\/+/, "")
+    .split("/")
+    .map(encodeURIComponent)
+    .join("/");
+  const itemPath =
+    path === "index.html" ? "" : path.replace(/\/index\.html$/, "/");
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${itemPath}`;
+  url.search = "";
+  url.hash = "";
+  return url.href;
 };
 
 /**
@@ -590,6 +608,7 @@ export const createEditorApp = (
             const result = await buildSite({
               siteDir: location.siteDir,
               configFile: location.configFile,
+              siteUrl: process.env.SITE_URL,
               onFileGenerated: (file) => {
                 totalBytes += file.size;
                 emit({ type: "build-file", ...file });
@@ -612,11 +631,13 @@ export const createEditorApp = (
                       outputFilters.includes(output) ||
                       outputFilters.includes(`${output}.${target}`),
                   )
-                  .map(([target, targetConfig]) => ({
-                    output,
-                    target,
-                    targetConfig,
-                  })),
+                  .flatMap(([target, services]) =>
+                    services.map((targetConfig) => ({
+                      output,
+                      target,
+                      targetConfig,
+                    })),
+                  ),
             );
             if (!targets.length) {
               complete({
@@ -671,19 +692,23 @@ export const createEditorApp = (
             } else {
               items = await buildPublishItems(result, articles, lists);
             }
+            if (!result.site)
+              throw new Error("The generated site's URL is unavailable");
+            const siteUrl = result.site.url;
 
             const totalItems = targets.length * items.length;
             let completed = 0;
             const runs: NonNullable<PublishResult["runs"]> = [];
             for (const { output, target, targetConfig } of targets) {
               const pluginName = String(targetConfig.plugin);
-              const plugin = publishing.publishers.find(
-                (candidate) => candidate.name === pluginName,
+              const plugin = publishing.publishers.find((candidate) =>
+                publisherPluginMatches(candidate, pluginName),
               );
               emit({
                 type: "publish-start",
                 output,
                 target,
+                plugin: pluginName,
                 total: items.length,
                 completed,
                 totalItems,
@@ -699,6 +724,7 @@ export const createEditorApp = (
                     target,
                     label: publishItemLabel(item),
                     path: item.file.path,
+                    url: publishItemUrl(siteUrl, item.file.path),
                     size: item.file.size,
                     status: "errored",
                     elapsedMs: 0,
@@ -711,6 +737,7 @@ export const createEditorApp = (
                   type: "publish-complete",
                   output,
                   target,
+                  plugin: pluginName,
                   total: items.length,
                   totalBytes: items.reduce(
                     (total, item) => total + item.file.size,
@@ -725,16 +752,16 @@ export const createEditorApp = (
                 runs.push({
                   output,
                   target,
+                  plugin: pluginName,
                   status: "errored",
                   errors: [error],
                 });
                 continue;
               }
-              const config = Object.fromEntries(
-                Object.entries(targetConfig).map(([key, value]) => [
-                  key,
-                  resolvePublisherSecret(value, process.env),
-                ]),
+              const config = resolvePublisherConfig(
+                plugin,
+                targetConfig,
+                process.env,
               );
               const runContext: PublishRunContext = {
                 kind,
@@ -746,16 +773,25 @@ export const createEditorApp = (
                 site: result.site,
               };
               const targetStart = Date.now();
-              let targetCompleted = 0;
-              await runPublisher(plugin, items, runContext, (progress) => {
+              const targetCompleted = new Set<PublishRunItem>();
+              type ItemProgress = {
+                item: PublishRunItem;
+                status: "completed" | "skipped" | "errored";
+                error?: Error;
+                elapsedMs: number;
+              };
+              const pending: (ItemProgress & { stagedAt: number })[] = [];
+              /** Emit one finished publishing item */
+              const reportItem = (progress: ItemProgress) => {
                 completed++;
-                targetCompleted++;
+                targetCompleted.add(progress.item);
                 emit({
                   type: "publish-item",
                   output,
                   target,
                   label: publishItemLabel(progress.item),
                   path: progress.item.file.path,
+                  url: publishItemUrl(siteUrl, progress.item.file.path),
                   size: progress.item.file.size,
                   status: progress.status,
                   elapsedMs: progress.elapsedMs,
@@ -763,8 +799,34 @@ export const createEditorApp = (
                   totalItems,
                   ...(progress.error ? { error: progress.error.message } : {}),
                 });
+              };
+              await runPublisher(plugin, items, runContext, (progress) => {
+                if (
+                  plugin.publish.deferItemCompletion &&
+                  progress.status === "completed"
+                )
+                  pending.push({ ...progress, stagedAt: Date.now() });
+                else reportItem(progress);
               });
-              for (const item of items.slice(targetCompleted)) {
+              for (const progress of pending)
+                reportItem(
+                  runContext.status === "completed"
+                    ? {
+                        ...progress,
+                        elapsedMs:
+                          progress.elapsedMs + Date.now() - progress.stagedAt,
+                      }
+                    : {
+                        ...progress,
+                        status: "errored",
+                        error:
+                          runContext.errors.at(-1)?.error ??
+                          new Error("Publisher did not complete"),
+                      },
+                );
+              for (const item of items.filter(
+                (item) => !targetCompleted.has(item),
+              )) {
                 completed++;
                 emit({
                   type: "publish-item",
@@ -772,6 +834,7 @@ export const createEditorApp = (
                   target,
                   label: publishItemLabel(item),
                   path: item.file.path,
+                  url: publishItemUrl(siteUrl, item.file.path),
                   size: item.file.size,
                   status: "errored",
                   elapsedMs: 0,
@@ -786,6 +849,7 @@ export const createEditorApp = (
                 type: "publish-complete",
                 output,
                 target,
+                plugin: pluginName,
                 total: items.length,
                 totalBytes: items.reduce(
                   (total, item) => total + item.file.size,
@@ -803,6 +867,7 @@ export const createEditorApp = (
               runs.push({
                 output,
                 target,
+                plugin: pluginName,
                 status: runContext.status,
                 errors: runContext.errors.map((error) => error.error.message),
               });
@@ -856,7 +921,9 @@ export const createEditorApp = (
           info,
           contentOptional,
           icon: editor?.icon,
-          options,
+          options: options
+            ? withFieldEnvironment(options, process.env)
+            : undefined,
         }),
       ),
     ),

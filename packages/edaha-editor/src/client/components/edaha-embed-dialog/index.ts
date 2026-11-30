@@ -121,9 +121,13 @@ export class EdahaEmbedDialog extends LitElement {
   }
 
   /** The options' values with their defaults and without hidden ones, and which are hidden (see resolveFields) */
-  private resolvedOptions(preserveListIndices = false) {
+  private resolvedOptions(
+    preserveListIndices = false,
+    omitEnvironmentValues = false,
+  ) {
     return resolveFields(this.embed?.options ?? {}, this.options, {
       preserveListIndices,
+      omitEnvironmentValues,
     });
   }
 
@@ -167,7 +171,10 @@ export class EdahaEmbedDialog extends LitElement {
         return;
       }
     }
-    this.finish(value);
+    this.finish({
+      ...value,
+      options: this.resolvedOptions(false, true).values,
+    });
     this.close();
   }
 

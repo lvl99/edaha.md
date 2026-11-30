@@ -6,6 +6,7 @@ import { getRequestListener } from "@hono/node-server";
 import { defineConfig } from "vite";
 import { EDITOR_BASE, EDITOR_HOST, EDITOR_PORT } from "./src/editor/index.ts";
 import { loadSiteConfig } from "@lvl99dotcom/edaha.md/generator/configFile";
+import { loadSiteEnv } from "@lvl99dotcom/edaha.md/cli";
 import { createEditorApp, previewOriginOf } from "./src/server/app/index.ts";
 import { ArticleStore } from "./src/server/store/index.ts";
 
@@ -37,6 +38,7 @@ export default defineConfig({
           throw new Error(
             "Set EDAHA_SITE_DIR to the folder with the site's config file, e.g. EDAHA_SITE_DIR=../my-site pnpm dev:editor",
           );
+        loadSiteEnv(resolve(siteDir));
         const site = await loadSiteConfig({ siteDir: resolve(siteDir) });
         const editorOrigin = `http://${EDITOR_HOST}:${EDITOR_PORT}`;
         const app = createEditorApp(new ArticleStore(site), {

@@ -4,8 +4,11 @@ import {
   checkFieldExtensions,
   fieldShown,
   matchesConditions,
+  rejectSensitiveFields,
   resolveFields,
   valueAt,
+  withFieldEnvironment,
+  withoutSensitiveFields,
   type MatchCondition,
 } from "..";
 import type { MetadataDefinitions } from "../../metadata";
@@ -196,6 +199,65 @@ describe("fieldShown", () => {
 });
 
 describe("resolveFields", () => {
+  it("uses environment values only as fallbacks without saving them", () => {
+    const schemas: MetadataDefinitions = {
+      label: {
+        type: "string",
+        $edahaField: { text: true, env: "LABEL", defaultValue: "default" },
+      },
+      group: {
+        type: "object",
+        properties: {
+          nested: { type: "string", $edahaField: { text: true, env: "LABEL" } },
+        },
+      },
+    };
+    const configured = withFieldEnvironment(schemas, { LABEL: "from-env" });
+    expect(resolveFields(configured, {}).values).toEqual({
+      label: "from-env",
+      group: { nested: "from-env" },
+    });
+    expect(resolveFields(configured, { label: "saved" }).values.label).toBe(
+      "saved",
+    );
+    expect(
+      resolveFields(configured, {}, { omitEnvironmentValues: true }).values,
+    ).toEqual({ group: {} });
+    expect(
+      resolveFields(withFieldEnvironment(schemas, {}), {}).values.label,
+    ).toBe("default");
+    expect(() =>
+      withFieldEnvironment(
+        {
+          bad: { type: "number", $edahaField: { number: true, env: "BAD" } },
+        },
+        {},
+      ),
+    ).toThrow("requires a string field");
+  });
+
+  it("removes nested sensitive values and rejects sensitive content schemas", () => {
+    const schemas: MetadataDefinitions = {
+      group: {
+        type: "object",
+        properties: {
+          secret: {
+            type: "string",
+            $edahaField: { text: true, sensitive: true },
+          },
+          visible: { type: "string", $edahaField: { text: true } },
+        },
+      },
+    };
+    expect(
+      withoutSensitiveFields(schemas, {
+        group: { secret: "secret", visible: "kept" },
+      }),
+    ).toEqual({ group: { visible: "kept" } });
+    expect(() => rejectSensitiveFields(schemas, "metadata")).toThrow(
+      "metadata.group.secret is sensitive",
+    );
+  });
   it("should fill in shown fields' defaults and leave out hidden fields' values", () => {
     expect(resolveFields(FIELDS, {})).toEqual({
       values: { layout: "large", tracklist: false },

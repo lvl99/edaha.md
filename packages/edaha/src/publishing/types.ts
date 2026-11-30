@@ -84,25 +84,35 @@ export interface PublishOutputTargetConfig {
   [key: string]: unknown;
 }
 
-/** Configured publisher targets, grouped by output and target key */
+/** Configured publisher services, grouped by output and target key */
 export type PublishConfig = Record<
   string,
-  Record<string, PublishOutputTargetConfig>
+  Record<string, PublishOutputTargetConfig[]>
 >;
 
 /** Publisher plugin interface */
 export interface PublisherPlugin {
   name: string;
+  /** Package name used to select the publisher in a target */
+  packageName?: string;
   description?: string;
   options: PublisherOptionSchema;
   publish: {
+    /** Item completion depends on the final publishing step */
+    deferItemCompletion?: boolean;
+    /** Maximum simultaneous item hooks for builds and saves; defaults to one */
+    concurrency?: number | ((context: PublishRunContext) => number);
     beforeAll?: (
       items: readonly PublishRunItem[],
       context: PublishRunContext,
+      /** Number of workers that will handle this run */
+      workerCount?: number,
     ) => Promise<void>;
     item?: (
       item: PublishRunItem,
       context: PublishRunContext,
+      /** Stable zero-based worker index for managing per-worker resources */
+      workerIndex?: number,
     ) => Promise<void> | Promise<boolean>;
     catch?: (
       error: PublishRunItemError,

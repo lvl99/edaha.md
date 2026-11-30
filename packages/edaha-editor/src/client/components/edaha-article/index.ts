@@ -52,6 +52,7 @@ import {
 } from "@lvl99dotcom/edaha.md/generator/metadata";
 import { problemsForFields, setAt } from "../../metadataForm/index.ts";
 import {
+  isSensitiveFieldPath,
   resolveFields,
   resolvedFieldPath,
   type ResolvedFields,
@@ -98,21 +99,25 @@ const publishProgressLine = (
         text: `Generated ${event.totalFiles} files (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})`,
       };
     case "publish-start":
-      return { text: `Publishing ${event.output}.${event.target}` };
-    case "publish-item":
       return {
-        icon:
-          event.status === "completed"
-            ? "🟢"
-            : event.status === "skipped"
-              ? "🟡"
-              : "🔴",
-        text: `${event.label} → ${event.path} (${event.status}; ${formatFileSize(event.size)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
+        text: `Publishing ${event.output}.${event.target} with ${event.plugin}`,
+      };
+    case "publish-item":
+      if (event.status === "skipped")
+        return { icon: "🟡", text: `Skipped publishing ${event.path}` };
+      if (event.status === "errored")
+        return {
+          icon: "🔴",
+          text: `Could not publish ${event.path}: ${event.error ?? "Unknown error"}`,
+        };
+      return {
+        icon: "🟢",
+        text: `Published ${event.path} → ${event.url} (${formatFileSize(event.size)}; ${formatDuration(event.elapsedMs)})`,
       };
     case "publish-complete":
       return {
         icon: event.status === "completed" ? "🟢" : "🔴",
-        text: `${event.status === "completed" ? "Published" : "Publishing failed"} ${event.total} files to ${event.output}.${event.target} (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
+        text: `${event.status === "completed" ? "Published" : "Publishing failed"} ${event.total} files to ${event.output}.${event.target} with ${event.plugin} (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
       };
     case "complete":
       return {
@@ -1030,7 +1035,7 @@ export class EdahaArticle extends LitElement {
             ([key]) => !keys.includes(key),
           ),
         ),
-        ...values,
+        ...this.resolvedMeta(false, true).values,
       },
     });
     const from = this.location;
@@ -1170,7 +1175,10 @@ export class EdahaArticle extends LitElement {
    * which fields are hidden (see resolveFields). Hidden values stay in the article's data until it is saved, so a
    * field shown again gets its value back.
    */
-  private resolvedMeta(preserveListIndices = false): ResolvedFields {
+  private resolvedMeta(
+    preserveListIndices = false,
+    omitEnvironmentValues = false,
+  ): ResolvedFields {
     const definitions = this.metadata?.definitions ?? {};
     // The config file only lets types use defined fields
     const schemas = Object.fromEntries(
@@ -1184,7 +1192,7 @@ export class EdahaArticle extends LitElement {
       Object.fromEntries(
         Object.entries(this.data.meta ?? {}).filter(([key]) => key in schemas),
       ),
-      { preserveListIndices },
+      { preserveListIndices, omitEnvironmentValues },
     );
   }
 
@@ -1207,14 +1215,18 @@ export class EdahaArticle extends LitElement {
     const visibleProblems = (problems: MetadataProblem[]) =>
       problems.filter(
         (problem) =>
-          problem.message !== "is required" ||
-          !displayed.hidden.has(
-            resolvedFieldPath(
-              problem.path,
-              displayed.values,
-              displayed.hidden,
-            ).replaceAll("/", "."),
-          ),
+          !isSensitiveFieldPath(
+            this.metadata?.definitions ?? {},
+            problem.path,
+          ) &&
+          (problem.message !== "is required" ||
+            !displayed.hidden.has(
+              resolvedFieldPath(
+                problem.path,
+                displayed.values,
+                displayed.hidden,
+              ).replaceAll("/", "."),
+            )),
       );
     if (this.checksInPage)
       try {
@@ -2054,8 +2066,8 @@ export class EdahaArticle extends LitElement {
                   : html`<progress aria-label="Generating site"></progress>`
               }
               <details @toggle=${this.openPublishLog}>
-                <summary>View publishing log</summary>
-                <ol
+                <summary>View log</summary>
+                <pre
                   class="publish-progress-log"
                   role="log"
                   aria-label="Build and publishing log"
@@ -2066,18 +2078,10 @@ export class EdahaArticle extends LitElement {
                       log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
                   }}
                 >
-                  ${progressEvents.map((progressEvent) => {
+${progressEvents.map((progressEvent) => {
                     const line = publishProgressLine(progressEvent);
-                    return html`<li>
-                      ${
-                        line.icon
-                          ? html`<span aria-hidden="true">${line.icon}</span>`
-                          : nothing
-                      }
-                      <span>${line.text}</span>
-                    </li>`;
-                  })}
-                </ol>
+                    return `${line.icon ? line.icon + " " : ""}${line.text}\n`;
+                  })}</pre>
               </details>
               <div class="dialog-actions">
                 <button

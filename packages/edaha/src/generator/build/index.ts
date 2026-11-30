@@ -35,6 +35,7 @@ import {
   type FilesConfig,
 } from "../config/index.ts";
 import { loadSiteConfig } from "../configFile/index.ts";
+import { rejectSensitiveFields } from "../fields/index.ts";
 import {
   alternateData,
   collectLists,
@@ -461,6 +462,14 @@ export const buildSite = async (
       });
     }
   };
+  checkConfig(() => {
+    rejectSensitiveFields(config.metadata, "metadata");
+    for (const plugin of withPlugins(config.plugins, options.plugins))
+      rejectSensitiveFields(
+        plugin.options ?? {},
+        `${plugin.name} embed options`,
+      );
+  });
   // Output folders are emptied on every build, so they must be apart from the source folders
   const sources = [
     config.articlesDir,

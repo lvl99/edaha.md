@@ -249,7 +249,7 @@ plugins:
 publish:
   production:
     sftp:
-      plugin: "SFTP"
+      plugin: "@lvl99dotcom/edaha-plugin-sftp"
       serverUrl: "sftp.example.com"
       port: 22
       username: "deploy"
@@ -267,7 +267,7 @@ plugins:
 publish:
   production:
     github:
-      plugin: "GitHub Pages"
+      plugin: "@lvl99dotcom/edaha-plugin-github-pages"
       repository: "owner/repository"
       branch: "gh-pages"
       token:
@@ -276,9 +276,31 @@ publish:
       noJekyll: true
 ```
 
+For a fine-grained GitHub personal access token, select the repository's owner and target repository, then set **Repository permissions > Contents** to **Read and write**. The account must have repository write access and be allowed to push to the deployment branch. Store the token in the site's `.env` file, not in source control. See [Build & deploy](/docs/08-build-and-deploy/) for token setup and troubleshooting.
+
 The `cname` setting writes a root `CNAME` file; it does not create DNS records or change the repository's GitHub Pages settings.
 
+Set `plugin` to the publisher's package name, not its display name. A target can also contain a list of services; selecting that target publishes to each service in order:
+
+```yaml
+publish:
+  production:
+    testing:
+      - plugin: "@lvl99dotcom/edaha-plugin-sftp"
+        serverUrl: "sftp.example.com"
+        username: "deploy"
+        password:
+          env: "EDAHA_SFTP_PASSWORD"
+        path: "/srv/www"
+      - plugin: "@lvl99dotcom/edaha-plugin-github-pages"
+        repository: "owner/repository"
+        token:
+          env: "EDAHA_PLUGIN_GITHUB_PAGES_TOKEN"
+```
+
 Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use `env` references or local private-key paths; editor-native secure secret storage is not implemented yet.
+
+Publisher options marked `$edahaField.sensitive` accept only environment variables: use the field's `$edahaField.env`, or set the option to an `env` reference as shown above. Literal values and literal defaults for sensitive options are rejected.
 
 ### `reservedPaths`
 
@@ -524,10 +546,13 @@ metadata:
 `$edahaField` can also have:
 
 - `defaultValue`: the value a field has when it has none (text, a number, `true`, `false` or `null`). The editor shows it, and saves it with the article.
+- `env`: an environment variable used for a string field when it has no saved value. If the variable is missing, the field uses its default instead. An environment-backed value is read-only in the editor and is not saved to the article.
 - `showWhen`: show the field only when these conditions match.
 - `hideWhen`: hide the field when these conditions match.
 
 A hidden field's value is left out: the editor doesn't save it, and templates don't get it. A field with both shows when `showWhen` matches and `hideWhen` doesn't. Conditions can use the other fields' values (with their defaults), so fields can show and hide as the author changes them.
+
+Environment values in metadata or embed options can appear in the editor and the generated website; do not use them for secrets. Fields marked `$edahaField.sensitive` are supported only by publisher plugins. Builds reject sensitive metadata and embed fields; the editor removes their existing values when an article is saved so they can be cleaned up.
 
 A condition is a list of a value's path, an operator, and a value: `=`, `!=`, `>`, `>=`, `<` and `<=` compare with one value (a missing value equals `null`); `in` and `not-in` check a list of values. Paths are relative to the object containing the field: a top-level field can use `layout` or `credit.name`, while a field inside `credit` uses `name`. Paths can use dot notation to reach values within that object. Prefix a path with `#root.` to refer to the top-level metadata or embed options instead, e.g. `#root.layout`. For article metadata, the root contains the custom settings used by that article type, not core fields such as `title`. Group conditions with `and` (all must match) or `or` (any must match), and nest groups; a list of groups must all match.
 

@@ -4,7 +4,11 @@ import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parse } from "yaml";
 import type { ErrorObject, ValidateFunction } from "ajv";
-import { resolveFields } from "../generator/fields/index.ts";
+import {
+  rejectSensitiveFields,
+  resolveFields,
+  withFieldEnvironment,
+} from "../generator/fields/index.ts";
 import {
   escapeHtml,
   replaceOutsideCode,
@@ -17,6 +21,7 @@ import {
   type MetadataSchema,
 } from "../generator/metadata/index.ts";
 import type { Logger } from "../generator/types/index.ts";
+import { isPublisherPlugin } from "../publishing/index.ts";
 import {
   EMBED_BLOCK,
   splitEmbed,
@@ -250,6 +255,14 @@ export const loadPlugins = async (
       continue;
     }
     try {
+      const addPlugins = (value: unknown) => {
+        for (const plugin of Array.isArray(value) ? value : [value])
+          plugins.push(
+            isPublisherPlugin(plugin)
+              ? { ...plugin, packageName: entry }
+              : plugin,
+          );
+      };
       const resolved = require.resolve(entry);
       let packageDir = dirname(resolved);
       for (;;) {
@@ -283,11 +296,7 @@ export const loadPlugins = async (
             const module = (await import(pathToFileURL(scriptPath).href)) as {
               default?: unknown;
             };
-            plugins.push(
-              ...(Array.isArray(module.default)
-                ? module.default
-                : [module.default]),
-            );
+            addPlugins(module.default);
             loaded = true;
           } catch (error) {
             if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
@@ -300,9 +309,7 @@ export const loadPlugins = async (
       const module = (await import(pathToFileURL(resolved).href)) as {
         default?: unknown;
       };
-      plugins.push(
-        ...(Array.isArray(module.default) ? module.default : [module.default]),
-      );
+      addPlugins(module.default);
     } catch (error) {
       throw new Error(
         `plugin "${entry}" couldn't be loaded: ${(error as Error).message}`,
@@ -373,8 +380,21 @@ export class EmbedResolver {
 
   constructor(options: EmbedOptions) {
     this.options = options;
+    for (const plugin of options.plugins)
+      rejectSensitiveFields(
+        plugin.options ?? {},
+        `${plugin.name} embed options`,
+      );
     this.plugins = new Map(
-      options.plugins.map((plugin) => [plugin.key, plugin]),
+      options.plugins.map((plugin) => [
+        plugin.key,
+        plugin.options
+          ? {
+              ...plugin,
+              options: withFieldEnvironment(plugin.options, process.env),
+            }
+          : plugin,
+      ]),
     );
   }
 

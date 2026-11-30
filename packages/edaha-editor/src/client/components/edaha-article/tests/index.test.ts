@@ -1539,6 +1539,7 @@ describe("edaha-article changes", () => {
           type: "publish-start",
           output: "production",
           target: "sftp",
+          plugin: "@example/sftp",
           total: 1,
           completed: 0,
           totalItems: 1,
@@ -1549,6 +1550,7 @@ describe("edaha-article changes", () => {
           target: "sftp",
           label: "news/hello",
           path: "news/hello/index.html",
+          url: "https://example.com/news/hello/",
           size: 12,
           status: "completed",
           elapsedMs: 500,
@@ -1559,6 +1561,7 @@ describe("edaha-article changes", () => {
           type: "publish-complete",
           output: "production",
           target: "sftp",
+          plugin: "@example/sftp",
           total: 1,
           totalBytes: 12,
           elapsedMs: 500,
@@ -1582,15 +1585,86 @@ describe("edaha-article changes", () => {
     expect(dialog.querySelector("progress")).toHaveProperty("value", 1);
     expect(
       dialog.querySelector(".publish-progress-log")?.textContent,
-    ).toContain("news/hello/index.html");
+    ).toContain(
+      "🟢 Published news/hello/index.html → https://example.com/news/hello/ (12 bytes; 0.5s)",
+    );
     expect(button(dialog, "Close").disabled).toBe(false);
     button(dialog, "Close").click();
     await settle(element);
     expect(element.querySelector(".publish-progress-dialog")).toBeNull();
   });
+
+  it("reports skipped and failed publishing items without success details", async () => {
+    const { element, api } = await setup();
+    const result = { status: "errored" as const, errors: ["Upload failed"] };
+    api.publish.mockImplementation(async (_options, onProgress) => {
+      const events: PublishProgressEvent[] = [
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "asset",
+          path: "images/unchanged.png",
+          url: "https://example.com/images/unchanged.png",
+          size: 1024,
+          status: "skipped",
+          elapsedMs: 200,
+          completed: 1,
+          totalItems: 2,
+        },
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "asset",
+          path: "images/failed.png",
+          url: "https://example.com/images/failed.png",
+          size: 2048,
+          status: "errored",
+          elapsedMs: 300,
+          completed: 2,
+          totalItems: 2,
+          error: "Upload failed",
+        },
+        { type: "complete", result },
+      ];
+      events.forEach((event) => onProgress?.(event));
+      return result;
+    });
+
+    await element.save(true);
+    await settle(element);
+    const log = find<HTMLElement>(element, ".publish-progress-log");
+    const lines = log.textContent?.split("\n").map((line) => line.trim()) ?? [];
+    expect(lines).toContain("🟡 Skipped publishing images/unchanged.png");
+    expect(lines).toContain(
+      "🔴 Could not publish images/failed.png: Upload failed",
+    );
+  });
 });
 
 describe("edaha-article custom settings", () => {
+  it("shows an environment-backed value without writing it into the article", async () => {
+    const definitions = {
+      label: {
+        type: "string",
+        $edahaField: { text: true, env: "LABEL", envValue: "runtime-value" },
+      },
+    };
+    const { element, api } = await setup({ ...ARTICLE, meta: {} });
+    element.metadata = {
+      definitions,
+      types: {},
+      groups: metadataLayout(definitions, {}),
+    };
+    await settle(element);
+    const label = find<HTMLInputElement>(element, "#meta-label");
+    expect(label.value).toBe("runtime-value");
+    expect(label.readOnly).toBe(true);
+    await element.save();
+    expect(api.save.mock.calls[0]![1].meta).toEqual({});
+  });
+
   /** Custom fields: articles use "rating" and "credit"; news uses none */
   const DEFINITIONS = {
     rating: {

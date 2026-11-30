@@ -899,15 +899,11 @@ edaha-article-data-field textarea {
 }
 
 .publish-progress-log {
-  max-height: 100px;
+  max-height: 200px;
   overflow: auto;
   overflow-wrap: anywhere;
   padding-inline-start: 1.5rem;
-}
-
-.publish-progress-log li {
-  display: flex;
-  gap: 0.5rem;
+  font-size: var(--font-size-xs);
 }
 
 /* A dialog's buttons, together in a row (wrapping when narrow), 1em apart */

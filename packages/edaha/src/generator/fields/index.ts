@@ -41,6 +41,10 @@ export interface EdahaFieldExtensions {
   showWhen?: FieldConditions | undefined;
   /** Hide the field (and leave out its value) when these match */
   hideWhen?: FieldConditions | undefined;
+  /** The environment variable used when there is no saved value */
+  env?: string | undefined;
+  /** Runtime value supplied by the backend, never a saved field value */
+  envValue?: string | undefined;
 }
 
 /** Operators comparing with one value */
@@ -113,6 +117,13 @@ export const checkFieldExtensions = (
   field: Record<string, unknown>,
   what: string,
 ): void => {
+  if (
+    field.env !== undefined &&
+    (typeof field.env !== "string" || !field.env.trim())
+  )
+    throw new Error(
+      `${what}.env must be a non-empty environment variable name`,
+    );
   if (field.defaultValue !== undefined && !isConditionValue(field.defaultValue))
     throw new Error(
       `${what}.defaultValue must be text, a number, true, false or null`,
@@ -120,6 +131,141 @@ export const checkFieldExtensions = (
   for (const name of ["showWhen", "hideWhen"])
     if (field[name] !== undefined)
       checkConditions(field[name], `${what}.${name}`);
+};
+
+/** Attach available environment values to field schemas, including nested fields */
+export const withFieldEnvironment = (
+  schemas: Record<string, MetadataSchema>,
+  env: Record<string, string | undefined>,
+  allowSensitive = false,
+): Record<string, MetadataSchema> => {
+  const resolveSchema = (
+    schema: MetadataSchema,
+    path: string,
+  ): MetadataSchema => {
+    const field = schema.$edahaField;
+    if (field?.env !== undefined) {
+      if (typeof field.env !== "string" || !field.env.trim())
+        throw new Error(
+          `${path}.$edahaField.env must be a non-empty environment variable name`,
+        );
+      if (schema.type !== "string")
+        throw new Error(`${path}.$edahaField.env requires a string field`);
+    }
+    const fieldWithoutValue = Object.fromEntries(
+      Object.entries(field ?? {}).filter(([key]) => key !== "envValue"),
+    );
+    return {
+      ...schema,
+      ...(field
+        ? {
+            $edahaField: {
+              ...fieldWithoutValue,
+              ...((allowSensitive || field.sensitive !== true) &&
+              typeof field.env === "string" &&
+              env[field.env] !== undefined
+                ? { envValue: env[field.env] }
+                : {}),
+            },
+          }
+        : {}),
+      ...(schema.properties
+        ? {
+            properties: Object.fromEntries(
+              Object.entries(schema.properties).map(([key, child]) => [
+                key,
+                resolveSchema(child, `${path}.properties.${key}`),
+              ]),
+            ),
+          }
+        : {}),
+      ...(schema.items
+        ? { items: resolveSchema(schema.items, `${path}.items`) }
+        : {}),
+    };
+  };
+  return Object.fromEntries(
+    Object.entries(schemas).map(([key, schema]) => [
+      key,
+      resolveSchema(schema, key),
+    ]),
+  );
+};
+
+/** Whether any field in a schema is sensitive */
+export const hasSensitiveFields = (
+  schemas: Record<string, MetadataSchema>,
+): boolean => {
+  const sensitive = (schema: MetadataSchema): boolean =>
+    schema.$edahaField?.sensitive === true ||
+    Object.values(schema.properties ?? {}).some(sensitive) ||
+    (schema.items !== undefined && sensitive(schema.items));
+  return Object.values(schemas).some(sensitive);
+};
+
+/** Whether a metadata validation path points into a sensitive field */
+export const isSensitiveFieldPath = (
+  schemas: Record<string, MetadataSchema>,
+  path: string,
+): boolean => {
+  const [key, ...parts] = path.split("/");
+  let schema = schemas[key as string];
+  for (const part of parts) {
+    if (schema?.$edahaField?.sensitive === true) return true;
+    schema =
+      schema?.type === "array" ? schema.items : schema?.properties?.[part];
+  }
+  return schema?.$edahaField?.sensitive === true;
+};
+
+/** Reject sensitive fields in content that can be rendered into site files */
+export const rejectSensitiveFields = (
+  schemas: Record<string, MetadataSchema>,
+  path: string,
+): void => {
+  const check = (schema: MetadataSchema, name: string): void => {
+    if (schema.$edahaField?.sensitive === true)
+      throw new Error(
+        `${name} is sensitive; sensitive fields are only supported by publishers`,
+      );
+    for (const [key, child] of Object.entries(schema.properties ?? {}))
+      check(child, `${name}.${key}`);
+    if (schema.items) check(schema.items, `${name}[]`);
+  };
+  for (const [key, schema] of Object.entries(schemas))
+    check(schema, `${path}.${key}`);
+};
+
+/** Remove sensitive values from fields, including nested objects and lists */
+export const withoutSensitiveFields = (
+  schemas: Record<string, MetadataSchema>,
+  values: Record<string, unknown>,
+): Record<string, unknown> => {
+  const clean = (schema: MetadataSchema, value: unknown): unknown => {
+    if (schema.$edahaField?.sensitive === true) return undefined;
+    if (Array.isArray(value) && schema.items)
+      return value
+        .map((item) => clean(schema.items as MetadataSchema, item))
+        .filter((item) => item !== undefined);
+    if (
+      value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      schema.properties
+    )
+      return withoutSensitiveFields(
+        schema.properties,
+        value as Record<string, unknown>,
+      );
+    return value;
+  };
+  return Object.fromEntries(
+    Object.entries(values).flatMap(([key, value]) => {
+      const schema = schemas[key];
+      const result = schema ? clean(schema, value) : value;
+      return result === undefined ? [] : [[key, result]];
+    }),
+  );
 };
 
 /**
@@ -365,21 +511,25 @@ export interface ResolvedFields {
 export const resolveFields = (
   schemas: Record<string, MetadataSchema>,
   values: Record<string, unknown>,
-  options: { preserveListIndices?: boolean } = {},
+  options: {
+    preserveListIndices?: boolean;
+    omitEnvironmentValues?: boolean;
+  } = {},
 ): ResolvedFields => {
   const fields = fieldsIn(schemas, values);
   /** The values with some fields hidden, and the others' defaults filled in */
   const apply = (hidden: Set<string>) =>
     fields.reduce((result, { path, schema }) => {
       const key = path.join(".");
-      const { defaultValue } = (schema.$edahaField ??
+      const { defaultValue, envValue } = (schema.$edahaField ??
         {}) as EdahaFieldExtensions;
       if (hidden.has(key))
         return valueAt(result, key) === undefined
           ? result
           : (withValueAt(result, path, undefined) as Record<string, unknown>);
-      return defaultValue !== undefined && valueAt(result, key) === undefined
-        ? (withValueAt(result, path, defaultValue) as Record<string, unknown>)
+      const fallback = envValue ?? defaultValue;
+      return fallback !== undefined && valueAt(result, key) === undefined
+        ? (withValueAt(result, path, fallback) as Record<string, unknown>)
         : result;
     }, values);
   const initial = apply(new Set());
@@ -422,9 +572,19 @@ export const resolveFields = (
   }
   // In the fields' order, then any other values
   const order = Object.keys(schemas);
+  const saved = options.omitEnvironmentValues
+    ? fields.reduce((result, { path, schema }) => {
+        const key = path.join(".");
+        return schema.$edahaField?.envValue !== undefined &&
+          valueAt(values, key) === undefined &&
+          valueAt(result, key) !== undefined
+          ? (withValueAt(result, path, undefined) as Record<string, unknown>)
+          : result;
+      }, current)
+    : current;
   const resolved = options.preserveListIndices
-    ? current
-    : (compactLists(current, hidden) as Record<string, unknown>);
+    ? saved
+    : (compactLists(saved, hidden) as Record<string, unknown>);
   const ordered = Object.fromEntries(
     Object.entries(resolved).sort(
       ([a], [b]) =>

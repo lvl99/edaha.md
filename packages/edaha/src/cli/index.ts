@@ -13,10 +13,12 @@ import type { BuildOptions, BuildResult } from "../generator/build/index.ts";
 import { loadSiteConfig } from "../generator/configFile/index.ts";
 import {
   buildPublishItems,
-  resolvePublisherSecret,
+  publisherPluginMatches,
+  resolvePublisherConfig,
   runPublisher,
   type PublishRunContext,
   type PublishRunItem,
+  type PublishOutputTargetConfig,
 } from "../publishing/index.ts";
 
 /** The package with the article editor, which `edaha editor` loads when it is installed */
@@ -145,6 +147,19 @@ export const parsePort = (value: string): number => {
   return port;
 };
 
+/** Load a site's .env without replacing environment variables already set */
+export const loadSiteEnv = (
+  siteDir: string,
+  env: Record<string, string | undefined> = process.env,
+): void => {
+  const { error } = loadDotenv({
+    path: resolve(siteDir, ".env"),
+    processEnv: env,
+    quiet: true,
+  });
+  if (error && (error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+};
+
 /**
  * Run the `edaha` command with its arguments (without `node` and the script). Returns the exit code; for `editor`, it
  * returns once the editor is running.
@@ -186,13 +201,7 @@ export const runCli = async (
   try {
     if (["build", "check", "editor", "publish"].includes(command)) {
       const envDir = configFile ? dirname(configFile) : siteDir;
-      const { error } = loadDotenv({
-        path: resolve(envDir, ".env"),
-        processEnv: context.env,
-        quiet: true,
-      });
-      if (error && (error as NodeJS.ErrnoException).code !== "ENOENT")
-        throw error;
+      loadSiteEnv(envDir, context.env);
     }
     if (command === "build") {
       const result = await (context.build ?? buildSite)({
@@ -293,7 +302,7 @@ export const runCli = async (
       const selected: {
         output: string;
         target: string;
-        config: Record<string, unknown>;
+        config: PublishOutputTargetConfig;
       }[] = [];
       for (const [output, targets] of Object.entries(publish)) {
         for (const [target, targetConfig] of Object.entries(targets)) {
@@ -302,11 +311,8 @@ export const runCli = async (
             outputFilters.includes(output) ||
             outputFilters.includes(`${output}.${target}`)
           )
-            selected.push({
-              output,
-              target,
-              config: targetConfig as Record<string, unknown>,
-            });
+            for (const config of targetConfig)
+              selected.push({ output, target, config });
         }
       }
       for (const filter of outputFilters) {
@@ -322,18 +328,17 @@ export const runCli = async (
 
       for (const selection of selected) {
         const pluginName = String(selection.config.plugin);
-        const plugin = siteConfig.config.publishers.find(
-          (candidate) => candidate.name === pluginName,
+        const plugin = siteConfig.config.publishers.find((candidate) =>
+          publisherPluginMatches(candidate, pluginName),
         );
         if (!plugin)
           throw new Error(
             `Publisher plugin "${pluginName}" isn't loaded by "plugins"`,
           );
-        const config = Object.fromEntries(
-          Object.entries(selection.config).map(([key, value]) => [
-            key,
-            resolvePublisherSecret(value, context.env),
-          ]),
+        const config = resolvePublisherConfig(
+          plugin,
+          selection.config,
+          context.env,
         );
         const contextData: PublishRunContext = {
           kind: "build",
@@ -352,7 +357,7 @@ export const runCli = async (
           const message =
             contextData.errors.at(-1)?.error.message ?? "Publishing failed";
           throw new Error(
-            `${selection.output}.${selection.target}: ${message}`,
+            `${selection.output}.${selection.target} (${pluginName}): ${message}`,
           );
         }
         context.log(

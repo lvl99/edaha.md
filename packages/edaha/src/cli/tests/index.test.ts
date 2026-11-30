@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
+import { parse as parseYaml } from "yaml";
 import {
   EDITOR_PACKAGE,
   USAGE,
@@ -48,6 +49,56 @@ describe("version", () => {
       readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
     ) as { version: string };
     expect(version()).toBe(pkg.version);
+  });
+});
+
+describe("publish", () => {
+  it("runs every service in a selected target by package name", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edaha-cli-publish-"));
+    const fixture = fileURLToPath(
+      new URL(
+        "../../shared/tests/fixtures/site/edahaconfig.yml",
+        import.meta.url,
+      ),
+    );
+    const config = parseYaml(readFileSync(fixture, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    delete config.publishDir;
+    const outputDir = join(dir, "build");
+    const logPath = join(dir, "runs.txt");
+    await mkdir(outputDir);
+    await writeFile(join(outputDir, "index.html"), "test");
+    await writeFile(
+      join(dir, "edaha.config.mjs"),
+      `import { appendFile } from "node:fs/promises";
+const publisher = (name, packageName) => ({ name, packageName, options: {}, publish: {
+  beforeAll: async (_, context) => appendFile(${JSON.stringify(logPath)}, context.config.plugin + ":" + context.config.username + "\\n")
+} });
+export default { ...${JSON.stringify(config)},
+  plugins: [publisher("First service", "@example/first"), publisher("Second service", "@example/second")],
+  publish: { production: {
+    testing: [{ plugin: "@example/first", username: { env: "USER_A" } }, { plugin: "@example/second", username: { env: "USER_B" } }],
+    other: { plugin: "@example/first", username: "not-selected" }
+  } }
+};`,
+    );
+    const ctx = context({
+      cwd: dir,
+      env: { USER_A: "one", USER_B: "two" },
+      build: vi.fn(async () => ({
+        outputDir,
+        publishDir: undefined,
+        articles: [],
+        files: ["index.html"],
+      })),
+    });
+
+    expect(await runCli(["publish", "-o", "production.testing"], ctx)).toBe(0);
+    expect(readFileSync(logPath, "utf8")).toBe(
+      "@example/first:one\n@example/second:two\n",
+    );
   });
 });
 

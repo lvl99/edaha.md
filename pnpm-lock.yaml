@@ -178,9 +178,18 @@ importers:
       '@lvl99dotcom/edaha-plugin-codehighlight':
         specifier: workspace:^
         version: link:packages/edaha-plugin-codehighlight
+      '@lvl99dotcom/edaha-plugin-ftp':
+        specifier: workspace:^
+        version: link:packages/edaha-plugin-ftp
+      '@lvl99dotcom/edaha-plugin-github-pages':
+        specifier: workspace:^
+        version: link:packages/edaha-plugin-github-pages
       '@lvl99dotcom/edaha-plugin-mermaidjs':
         specifier: workspace:^
         version: link:packages/edaha-plugin-mermaidjs
+      '@lvl99dotcom/edaha-plugin-sftp':
+        specifier: workspace:^
+        version: link:packages/edaha-plugin-sftp
       '@lvl99dotcom/edaha-plugin-toc':
         specifier: workspace:^
         version: link:packages/edaha-plugin-toc

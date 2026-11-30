@@ -181,6 +181,15 @@ describe("loadPlugins", () => {
     ).toEqual(["a", "b"]);
   });
 
+  it("uses the loaded package name to identify a publisher", async () => {
+    const dir = await site(
+      '{ name: "Display name", options: {}, publish: {} }',
+    );
+    expect(await loadPlugins(["edaha-plugin-test"], dir)).toMatchObject([
+      { name: "Display name", packageName: "edaha-plugin-test" },
+    ]);
+  });
+
   it("should reject a setting that isn't a list, and name packages that can't be loaded", async () => {
     const dir = await mkdtemp(join(tmpdir(), "edaha-plugins-"));
     await expect(loadPlugins("youtube", dir)).rejects.toThrow(
@@ -201,6 +210,41 @@ const renderBlock = (
 ) => resolver.renderPage(resolver.place(key, text, "news/a"), "news/a", target);
 
 describe("EmbedResolver", () => {
+  it("uses environment-backed embed options at render time", async () => {
+    vi.stubEnv("EDAHA_TEST_EMBED_LABEL", "from-env");
+    try {
+      const resolver = new EmbedResolver({
+        fetch,
+        logger: console,
+        plugins: [
+          {
+            ...plain,
+            options: {
+              label: {
+                type: "string",
+                $edahaField: { text: true, env: "EDAHA_TEST_EMBED_LABEL" },
+              },
+            },
+            build: {
+              render: async (_, context) => String(context.options.label),
+            },
+          },
+        ],
+      });
+      expect(await renderBlock(resolver, "plain", "content")).toContain(
+        "from-env",
+      );
+      expect(
+        await renderBlock(
+          resolver,
+          "plain",
+          "<!--yaml\nlabel: saved\n-->\ncontent",
+        ),
+      ).toContain("saved");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
   it("should render a page's blocks in order, sharing each embed's state and giving what it needs once", async () => {
     const { resolver } = setup();
     const page = [

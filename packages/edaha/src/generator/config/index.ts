@@ -5,6 +5,8 @@ import type { PublisherPlugin, PublishConfig } from "../../publishing/types.ts";
 import {
   checkPublisherPlugins,
   isPublisherPlugin,
+  publisherPluginMatches,
+  validatePublisherConfig,
 } from "../../publishing/index.ts";
 import { isSlug, slugify } from "../slug/index.ts";
 import type { AuthorConfig } from "../article/index.ts";
@@ -454,18 +456,28 @@ const parsePublish = (value: unknown): PublishConfig => {
               throw new Error(
                 `"publish.${output}" target keys must be lowercase kebab-case, got "${target}"`,
               );
-            const targetConfig = asMap(
-              rawConfig,
-              `"publish.${output}.${target}"`,
-            );
-            if (
-              typeof targetConfig.plugin !== "string" ||
-              !targetConfig.plugin.trim()
-            )
+            const services = Array.isArray(rawConfig) ? rawConfig : [rawConfig];
+            if (!services.length)
               throw new Error(
-                `"publish.${output}.${target}.plugin" must be a non-empty plugin name`,
+                `"publish.${output}.${target}" must contain at least one publisher`,
               );
-            return [target, targetConfig];
+            return [
+              target,
+              services.map((service, index) => {
+                const field = Array.isArray(rawConfig)
+                  ? `"publish.${output}.${target}[${index}]"`
+                  : `"publish.${output}.${target}"`;
+                const targetConfig = asMap(service, field);
+                if (
+                  typeof targetConfig.plugin !== "string" ||
+                  !targetConfig.plugin.trim()
+                )
+                  throw new Error(
+                    `${field.slice(0, -1)}.plugin" must be a non-empty plugin name`,
+                  );
+                return targetConfig;
+              }),
+            ];
           }),
         ),
       ];
@@ -575,6 +587,23 @@ const validateConfig = (data: unknown): EdahaConfig => {
           `"types.${type}.metadata" lists "${key}", which isn't defined in "metadata"`,
         );
   const parsedPlugins = parsePlugins(fields);
+  const publish = parsePublish(fields.publish);
+  for (const [output, targets] of Object.entries(publish))
+    for (const [target, services] of Object.entries(targets))
+      services.forEach((service, index) => {
+        const plugin = parsedPlugins.publishers.find((candidate) =>
+          publisherPluginMatches(candidate, service.plugin),
+        );
+        if (!plugin) return;
+        try {
+          validatePublisherConfig(plugin, service);
+        } catch (error) {
+          throw new Error(
+            `publish.${output}.${target}[${index}]: ${(error as Error).message}`,
+            { cause: error },
+          );
+        }
+      });
   return {
     name: requireString(fields, "name"),
     description: requireString(fields, "description"),
@@ -588,7 +617,7 @@ const validateConfig = (data: unknown): EdahaConfig => {
     reservedPaths: parseReservedPaths(fields),
     plugins: parsedPlugins.embeds,
     publishers: parsedPlugins.publishers,
-    publish: parsePublish(fields.publish),
+    publish,
     metadata,
     metadataGroups,
     author: parseAuthor(fields.author, '"author"'),

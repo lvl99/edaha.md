@@ -246,6 +246,8 @@ pnpm site:dev       # build and serve site/ at http://127.0.0.1:8449, rebuilding
 pnpm site:publish   # build site/ and publish it to the gh-pages branch (GitHub Pages); --dry-run to see what would be published
 ```
 
+The development editor also loads `.env` from `EDAHA_SITE_DIR` without overriding shell variables. Restart it after changing `.env`.
+
 ### Project layout
 
 - `packages/edaha/` (`@lvl99dotcom/edaha.md`):

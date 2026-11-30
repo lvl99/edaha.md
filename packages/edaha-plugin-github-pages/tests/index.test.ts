@@ -9,6 +9,9 @@ import {
 describe("GitHub Pages publisher", () => {
   it("defines its publisher options", () => {
     expect(githubPages.name).toBe("GitHub Pages");
+    expect(githubPages.packageName).toBe(
+      "@lvl99dotcom/edaha-plugin-github-pages",
+    );
     expect(githubPages.options.repository).toBeDefined();
     expect(githubPages.options.token).toBeDefined();
     expect(githubPages.options.cname).toBeDefined();

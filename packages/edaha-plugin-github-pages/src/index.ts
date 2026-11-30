@@ -74,6 +74,7 @@ const clearDeploymentFiles = async (dir: string): Promise<void> => {
 /** Create a GitHub Pages publisher plugin */
 export const githubPages: PublisherPlugin = {
   name: "GitHub Pages",
+  packageName: "@lvl99dotcom/edaha-plugin-github-pages",
   description: "Publish a generated site to a GitHub Pages branch.",
   options: {
     repository: {
@@ -132,6 +133,7 @@ export const githubPages: PublisherPlugin = {
     },
   },
   publish: {
+    deferItemCompletion: true,
     beforeAll: async (_items, context) => {
       const config = context.config;
       const repository = String(config.repository ?? "").trim();

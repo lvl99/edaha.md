@@ -13,10 +13,19 @@ import { basename, extname, join } from "node:path";
 import { stringify } from "yaml";
 import {
   EMBED_PAGE_PARTS,
+  EMBED_BLOCK,
+  embedBlock,
+  splitEmbed,
   type EmbedOptionValues,
   type EmbedPlugin,
   type EmbedResolver,
 } from "@lvl99dotcom/edaha.md/embeds";
+import { replaceOutsideCode } from "@lvl99dotcom/edaha.md/generator/format";
+import {
+  hasSensitiveFields,
+  isSensitiveFieldPath,
+  withoutSensitiveFields,
+} from "@lvl99dotcom/edaha.md/generator/fields";
 import {
   DEFAULT_HEADER_FORMAT,
   headerFormat,
@@ -66,6 +75,7 @@ import {
   CORE_FIELDS,
   MetadataValidator,
   typeMetadataKeys,
+  type MetadataDefinitions,
 } from "@lvl99dotcom/edaha.md/generator/metadata";
 import type { EdahaConfig } from "@lvl99dotcom/edaha.md/generator/config";
 import { metadataLayout } from "@lvl99dotcom/edaha.md/generator/metadataGroups";
@@ -310,6 +320,45 @@ const previewOutput = (
   return output.file;
 };
 
+/** Remove sensitive embed options before returning or saving article content */
+const cleanSensitiveEmbeds = (
+  markdown: string,
+  plugins: EmbedPlugin[],
+): string =>
+  replaceOutsideCode(markdown, EMBED_BLOCK, (match) => {
+    const key = match[1];
+    const plugin = plugins.find((candidate) => candidate.key === key);
+    if (!key || !plugin?.options || !hasSensitiveFields(plugin.options))
+      return match[0];
+    const block = splitEmbed(match[2] as string);
+    if (block.optionsError)
+      throw new EditorError(400, `${key} embed: ${block.optionsError}`);
+    const cleaned = withoutSensitiveFields(plugin.options, block.options);
+    return JSON.stringify(cleaned) === JSON.stringify(block.options)
+      ? match[0]
+      : embedBlock(key, block.content, cleaned);
+  });
+
+/** Remove sensitive metadata and embed options from an article source */
+const cleanSensitiveArticle = (
+  source: string,
+  metadata: MetadataDefinitions,
+  plugins: EmbedPlugin[],
+): string => {
+  const { header, format, content } = splitArticle(source);
+  if (!header || typeof header !== "object" || Array.isArray(header))
+    throw new EditorError(400, "The article header must be a map of settings");
+  const cleaned = withoutSensitiveFields(
+    metadata,
+    header as Record<string, unknown>,
+  );
+  const headerSource =
+    JSON.stringify(cleaned) === JSON.stringify(header)
+      ? source.slice(0, source.length - content.length)
+      : `<!--${format}\n${format === "json" ? `${JSON.stringify(cleaned, null, 2)}\n` : stringify(cleaned)}-->`;
+  return headerSource + cleanSensitiveEmbeds(content, plugins);
+};
+
 /**
  * Reads and writes articles in the site's articles folder (`articlesDir`) for the editor, and renders previews with the site's
  * templates over the default theme's. Articles are listed and searched from an in-memory index (see `ArticleIndex`),
@@ -500,7 +549,14 @@ export class ArticleStore {
       };
       const check: MetadataCheck = (type, settings) => {
         const { keys, typeLabel } = context(type);
-        return articleMetadata(settings, keys, validator, typeLabel).problems;
+        return articleMetadata(
+          settings,
+          keys,
+          validator,
+          typeLabel,
+        ).problems.filter(
+          (problem) => !isSensitiveFieldPath(config.metadata, problem.path),
+        );
       };
       return { config, validator, check, context };
     })();
@@ -738,6 +794,12 @@ export class ArticleStore {
           ]
         : [];
     const changed: ArticleLocation[] = [];
+    const cleanup = dryRun
+      ? undefined
+      : {
+          metadata: (await this.config()).metadata,
+          plugins: await this.plugins(),
+        };
     for (const { type, slug } of index.articles()) {
       const references = [
         ...fileReferences(
@@ -766,7 +828,12 @@ export class ArticleStore {
       if (next === undefined) continue;
       changed.push({ type, slug });
       if (!dryRun) {
-        await writeFile(join(this.dir(type, slug), "article.md"), next);
+        await writeFile(
+          join(this.dir(type, slug), "article.md"),
+          cleanup
+            ? cleanSensitiveArticle(next, cleanup.metadata, cleanup.plugins)
+            : next,
+        );
         await index.update(type, slug);
       }
     }
@@ -928,7 +995,8 @@ export class ArticleStore {
       .filter((name) => name !== "article.md")
       .sort();
     const settings = header as Record<string, unknown>;
-    const { check } = await this.metadata();
+    const { check, config: siteConfig } = await this.metadata();
+    const cleanBody = cleanSensitiveEmbeds(body, await this.plugins());
     return {
       type,
       slug,
@@ -941,10 +1009,15 @@ export class ArticleStore {
       thumbnail: config.thumbnail,
       tags: config.tags,
       attachments: config.attachments,
-      bodyHtml: markdownToEditorHtml(body, filesUrl(type, slug)),
+      bodyHtml: markdownToEditorHtml(cleanBody, filesUrl(type, slug)),
       files,
-      meta: Object.fromEntries(
-        Object.entries(settings).filter(([key]) => !CORE_FIELDS.includes(key)),
+      meta: withoutSensitiveFields(
+        siteConfig.metadata,
+        Object.fromEntries(
+          Object.entries(settings).filter(
+            ([key]) => !CORE_FIELDS.includes(key),
+          ),
+        ),
       ),
       problems: check(type, settings),
     };
@@ -998,11 +1071,19 @@ export class ArticleStore {
     const fromDir = from ? this.dir(from.type, from.slug) : undefined;
 
     // Files referenced from the body keep working after a move, as they are saved relative to the folder
-    const body = editorHtmlToMarkdown(
+    const markdown = editorHtmlToMarkdown(
       data.bodyHtml,
       filesUrl(from?.type ?? data.type, from?.slug ?? data.slug),
     );
-    const source = serializeArticle(data, body, format);
+    const body = cleanSensitiveEmbeds(markdown, await this.plugins());
+    const source = serializeArticle(
+      {
+        ...data,
+        meta: withoutSensitiveFields(config.metadata, data.meta ?? {}),
+      },
+      body,
+      format,
+    );
     try {
       parseArticleConfig(
         splitArticle(source).header,

@@ -29,6 +29,8 @@ import type { EditorArticleData } from "../../types";
 import { SHARED_FILES_TYPE } from "../../sharedFiles";
 import { loadSiteConfig } from "@lvl99dotcom/edaha.md/generator/configFile";
 import { THEME_DIR } from "@lvl99dotcom/edaha.md/theme";
+import { markdownToEditorHtml } from "../../convert";
+import { buildSite } from "@lvl99dotcom/edaha.md/generator/build";
 
 const FIXTURE = fileURLToPath(
   new URL(
@@ -54,6 +56,72 @@ const copySite = async () => {
 };
 
 const DATE = "2026-10-19T09:54:00.000Z";
+
+describe("sensitive content cleanup", () => {
+  it("removes sensitive metadata and embed options on save and rejects site builds", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "edaha-sensitive-"));
+    await cp(FIXTURE, dir, { recursive: true });
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(
+      configPath,
+      `${config}\nmetadata:\n  secret:\n    type: string\n    $edahaField: { text: true, sensitive: true }\n`,
+    );
+    const store = await openStore(dir);
+    vi.spyOn(store, "plugins").mockResolvedValue([
+      {
+        key: "test",
+        name: "Test",
+        options: {
+          token: {
+            type: "string",
+            $edahaField: { text: true, sensitive: true },
+          },
+        },
+        build: { render: async (content) => content },
+      },
+    ]);
+    const original = join(dir, "articles/article/first/article.md");
+    await writeFile(
+      original,
+      "<!--yaml\ndate: 2026-10-19\nsecret: secret-value\n-->\n# Existing\n\n<!-- embed:test -->\n<!--yaml\ntoken: secret-value\n-->\ncontent\n<!-- /embed:test -->",
+    );
+    const existing = await store.read("article", "first");
+    expect(JSON.stringify(existing)).not.toContain("secret-value");
+    await store.save(existing, { type: "article", slug: "first" });
+    expect(await readFile(original, "utf8")).not.toContain("secret-value");
+    await writeFile(
+      original,
+      "<!--yaml\ndate: 2026-10-19\nsecret: secret-value\n-->\n# Existing\n\n![photo](cleanup.png)\n\n<!-- embed:test -->\n<!--yaml\ntoken: secret-value\n-->\ncontent\n<!-- /embed:test -->",
+    );
+    await writeFile(join(dir, "articles/article/first/cleanup.png"), "image");
+    await store.moveFile(
+      { type: "article", slug: "first", name: "cleanup.png" },
+      { type: "article", slug: "first" },
+      { name: "clean.png" },
+    );
+    const updated = await readFile(original, "utf8");
+    expect(updated).not.toContain("secret-value");
+    expect(updated).toContain("clean.png");
+    const body = markdownToEditorHtml(
+      "<!-- embed:test -->\n<!--yaml\ntoken: secret-value\n-->\ncontent\n<!-- /embed:test -->",
+      "/",
+    );
+    await store.save(
+      data({ meta: { secret: "secret-value" }, bodyHtml: body }),
+    );
+    const written = await readFile(
+      join(dir, "articles/article/new-one/article.md"),
+      "utf8",
+    );
+    expect(written).not.toContain("secret-value");
+    expect(written).toContain("content");
+    await expect(buildSite({ siteDir: dir })).rejects.toThrow(
+      "metadata.secret is sensitive",
+    );
+    store.close();
+  });
+});
 
 /** Minimal article data */
 const data = (

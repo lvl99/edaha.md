@@ -141,9 +141,57 @@ describe("parseConfig", () => {
     );
     expect(config.publish).toEqual({
       production: {
-        sftp: { plugin: "sftp", serverUrl: "example.com" },
+        sftp: [{ plugin: "sftp", serverUrl: "example.com" }],
       },
     });
+  });
+
+  it("rejects a sensitive publisher literal while reading configuration", () => {
+    const plugin = {
+      name: "Test",
+      packageName: "@example/publisher",
+      options: {
+        token: { type: "string", $edahaField: { sensitive: true } },
+      },
+      publish: {},
+    };
+    const settings = {
+      ...parse(VALID),
+      plugins: [plugin],
+      publish: {
+        production: {
+          testing: [{ plugin: "@example/publisher", token: "private-value" }],
+        },
+      },
+    };
+    expect(() => parseConfig(settings)).toThrow(
+      'publish.production.testing[0]: Sensitive publisher option "token" must use an environment variable reference',
+    );
+    try {
+      parseConfig(settings);
+    } catch (error) {
+      expect((error as Error).message).not.toContain("private-value");
+    }
+  });
+
+  it("parses multiple services per target and rejects invalid service lists", () => {
+    const config = parseYaml(
+      `${VALID}publish:\n  production:\n    testing:\n      - plugin: "@example/first"\n      - plugin: "@example/second"\n`,
+    );
+    expect(config.publish.production?.testing).toEqual([
+      { plugin: "@example/first" },
+      { plugin: "@example/second" },
+    ]);
+    expect(() =>
+      parseYaml(`${VALID}publish:\n  production:\n    testing: []\n`),
+    ).toThrow(
+      '"publish.production.testing" must contain at least one publisher',
+    );
+    expect(() =>
+      parseYaml(`${VALID}publish:\n  production:\n    testing:\n      - {}\n`),
+    ).toThrow(
+      '"publish.production.testing[0].plugin" must be a non-empty plugin name',
+    );
   });
 
   it("should read embed plugins and reject anything else", () => {

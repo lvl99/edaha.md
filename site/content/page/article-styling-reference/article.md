@@ -1,6 +1,7 @@
 <!--yaml
-status: draft
+status: unlisted
 date: 2026-11-24T23:09:36.157Z
+author: false
 -->
 
 # Article Styling Reference
@@ -59,11 +60,11 @@ Etiam feugiat, nisi varius eleifend fermentum, est nunc elementum lorem, ut sagi
 
 <!-- embed:mermaidjs -->
 flowchart TD
-    A[Christmas] -->|Get money| B(Go shopping)
-    B --> C{Let me think}
-    C -->|One| D[Laptop]
-    C -->|Two| E[iPhone]
-    C -->|Three| F[fa:fa-car Car]
+A[Christmas] -->|Get money| B(Go shopping)
+B --> C{Let me think}
+C -->|One| D[Laptop]
+C -->|Two| E[iPhone]
+C -->|Three| F[fa:fa-car Car]
 <!-- /embed:mermaidjs -->
 
 ```
