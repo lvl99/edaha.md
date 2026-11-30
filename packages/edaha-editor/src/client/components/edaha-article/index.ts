@@ -11,6 +11,7 @@ import type {
   EditorAttachment,
   FileKind,
   FileSummary,
+  PublishProgressEvent,
 } from "../../../server/types/index.ts";
 import type { FileChooser } from "../edaha-file-browser/index.ts";
 import {
@@ -66,6 +67,63 @@ const STATUS_OPTIONS: FieldOption[] = [
   { value: "draft", label: "Draft" },
   { value: "unlisted", label: "Unlisted" },
 ];
+
+/** A file size for the publishing log */
+const formatFileSize = (size: number): string =>
+  size < 1024
+    ? `${size} bytes`
+    : size < 1024 * 1024
+      ? `${(size / 1024).toFixed(1)}kb`
+      : `${(size / (1024 * 1024)).toFixed(1)}mb`;
+
+/** A duration for the publishing log */
+const formatDuration = (elapsedMs: number): string =>
+  `${(elapsedMs / 1000).toFixed(1)}s`;
+
+/** A readable log row and its status icon for a publishing progress event */
+const publishProgressLine = (
+  event: PublishProgressEvent,
+): { icon?: string; text: string } => {
+  switch (event.type) {
+    case "build-start":
+      return { text: "Generating files" };
+    case "build-file":
+      return {
+        icon: "🟢",
+        text: `Generated ${event.path} (${formatFileSize(event.size)}; ${formatDuration(event.elapsedMs)})`,
+      };
+    case "build-complete":
+      return {
+        icon: "🟢",
+        text: `Generated ${event.totalFiles} files (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})`,
+      };
+    case "publish-start":
+      return { text: `Publishing ${event.output}.${event.target}` };
+    case "publish-item":
+      return {
+        icon:
+          event.status === "completed"
+            ? "🟢"
+            : event.status === "skipped"
+              ? "🟡"
+              : "🔴",
+        text: `${event.label} → ${event.path} (${event.status}; ${formatFileSize(event.size)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
+      };
+    case "publish-complete":
+      return {
+        icon: event.status === "completed" ? "🟢" : "🔴",
+        text: `${event.status === "completed" ? "Published" : "Publishing failed"} ${event.total} files to ${event.output}.${event.target} (${formatFileSize(event.totalBytes)}; ${formatDuration(event.elapsedMs)})${event.error ? `: ${event.error}` : ""}`,
+      };
+    case "complete":
+      return {
+        icon: event.result.status === "completed" ? "🟢" : "🔴",
+        text:
+          event.result.status === "completed"
+            ? "Publishing complete"
+            : `Publishing failed: ${event.result.errors?.[0] ?? event.result.runs?.flatMap((run) => run.errors)[0] ?? "Unknown error"}`,
+      };
+  }
+};
 
 /** How the body is shown: the rich text editor, its Markdown in a text box, or rendered as the website would */
 export type BodyMode = "wysiwyg" | "markdown" | "preview";
@@ -381,6 +439,9 @@ export class EdahaArticle extends LitElement {
     metaProblems: { state: true },
     openGroups: { state: true },
     saveMenuOpen: { state: true },
+    publishProgressOpen: { state: true },
+    publishProgressEvents: { state: true },
+    publishProgressComplete: { state: true },
     compact: { attribute: false },
     focusMode: { attribute: false },
     pickFile: { attribute: false },
@@ -431,6 +492,12 @@ export class EdahaArticle extends LitElement {
   declare openGroups: Set<string>;
   /** Whether the Save action menu is open */
   declare saveMenuOpen: boolean;
+  /** Whether the publishing progress dialog is open */
+  declare publishProgressOpen: boolean;
+  /** Progress and log events from the server */
+  declare publishProgressEvents: PublishProgressEvent[];
+  /** Whether the streamed publish operation has finished */
+  declare publishProgressComplete: boolean;
   /** Whether the editor's layout is compact (on narrow screens, or in focus mode) */
   declare compact: boolean;
   /** Whether focus mode is on */
@@ -462,6 +529,7 @@ export class EdahaArticle extends LitElement {
   /** Counts body checks and saved-body updates, so only the latest one is used */
   private bodyChecks = 0;
   private savedBodies = 0;
+  private publishProgressLogFollowing = true;
 
   /** The waiting body check, if any */
   private bodyTimer?: ReturnType<typeof setTimeout> | undefined;
@@ -494,6 +562,9 @@ export class EdahaArticle extends LitElement {
     this.metaProblems = [];
     this.openGroups = openedByDefault(BUILT_IN_GROUPS);
     this.saveMenuOpen = false;
+    this.publishProgressOpen = false;
+    this.publishProgressEvents = [];
+    this.publishProgressComplete = false;
     this.compact = false;
     this.focusMode = false;
   }
@@ -544,6 +615,53 @@ export class EdahaArticle extends LitElement {
     );
     await title?.updateComplete;
     title?.querySelector("input")?.focus();
+  }
+
+  protected override updated(): void {
+    const dialog = this.querySelector<HTMLDialogElement>(
+      ".publish-progress-dialog",
+    );
+    if (
+      this.publishProgressOpen &&
+      dialog &&
+      !dialog.open &&
+      typeof dialog.showModal === "function"
+    ) {
+      dialog.showModal();
+      dialog.querySelector("h2")?.focus();
+    }
+    const log = this.querySelector<HTMLElement>(".publish-progress-log");
+    if (log && this.publishProgressLogFollowing)
+      log.scrollTop = log.scrollHeight;
+  }
+
+  /** Add a server progress event and keep the log following new entries unless the user scrolled away */
+  private readonly receivePublishProgress = (
+    event: PublishProgressEvent,
+  ): void => {
+    this.publishProgressEvents.push(event);
+    if (event.type === "complete") this.publishProgressComplete = true;
+    this.requestUpdate();
+  };
+
+  /** Follow the newest line when the publishing log is opened */
+  private readonly openPublishLog = (event: Event): void => {
+    const details = event.currentTarget as HTMLDetailsElement;
+    if (!details.open || !this.publishProgressLogFollowing) return;
+    const log = details.querySelector<HTMLElement>(".publish-progress-log");
+    if (log) log.scrollTop = log.scrollHeight;
+  };
+
+  /** Close the completed publishing dialog and return focus to the Save button */
+  private closePublishProgress(): void {
+    this.querySelector<HTMLDialogElement>(
+      ".publish-progress-dialog",
+    )?.close?.();
+    this.publishProgressOpen = false;
+    this.publishProgressEvents = [];
+    void this.updateComplete.then(() =>
+      this.querySelector<HTMLButtonElement>(".save-main")?.focus(),
+    );
   }
 
   protected override willUpdate(changed: PropertyValues<this>): void {
@@ -943,14 +1061,33 @@ export class EdahaArticle extends LitElement {
       }),
     );
     if (publish) {
+      this.publishProgressEvents = [];
+      this.publishProgressComplete = false;
+      this.publishProgressLogFollowing = true;
+      this.publishProgressOpen = true;
+      await this.updateComplete;
       const published = await this.run(() =>
-        this.api.publish({
-          kind: "save",
-          type: location.type,
-          article: location.slug,
-        }),
+        this.api.publish(
+          {
+            kind: "save",
+            type: location.type,
+            article: location.slug,
+          },
+          this.receivePublishProgress,
+        ),
       );
-      if (!published) return false;
+      if (!published) {
+        this.receivePublishProgress({
+          type: "complete",
+          result: {
+            status: "errored",
+            errors: [this.error || "Publishing failed"],
+          },
+        });
+        return false;
+      }
+      if (!this.publishProgressComplete)
+        this.receivePublishProgress({ type: "complete", result: published });
       if (published.status === "completed") {
         this.message = "Saved and published";
         showToast(this, { kind: "success", message: this.message });
@@ -1700,6 +1837,37 @@ export class EdahaArticle extends LitElement {
   override render() {
     const { data } = this;
     const changed = changedFields(data, this.savedData);
+    const progressEvents = this.publishProgressEvents;
+    const lastProgress = progressEvents.at(-1);
+    const publishProgress = [...progressEvents]
+      .reverse()
+      .find(
+        (event) =>
+          event.type === "publish-start" ||
+          event.type === "publish-item" ||
+          event.type === "publish-complete",
+      );
+    const totalItems =
+      publishProgress && "totalItems" in publishProgress
+        ? publishProgress.totalItems
+        : 0;
+    const completedItems =
+      publishProgress && "completed" in publishProgress
+        ? publishProgress.completed
+        : 0;
+    const generatedFiles = progressEvents.filter(
+      (event) => event.type === "build-file",
+    ).length;
+    const progressStatus = this.publishProgressComplete
+      ? lastProgress?.type === "complete" &&
+        lastProgress.result.status !== "completed"
+        ? "Publishing failed"
+        : "Publishing complete"
+      : totalItems
+        ? `Publishing ${completedItems} of ${totalItems} files`
+        : generatedFiles
+          ? `Generating files (${generatedFiles} generated)`
+          : "Starting publishing";
     // The article's own type is always offered, even if it isn't configured
     const typeOptions = this.typeOptions.some(
       (option) => option.value === data.type,
@@ -1862,6 +2030,68 @@ export class EdahaArticle extends LitElement {
         </aside>
       </form>
       <!-- Outside the form, as they have their own -->
+      ${
+        this.publishProgressOpen
+          ? html`<dialog
+              class="dialog publish-progress-dialog"
+              aria-labelledby="publish-progress-title"
+              @cancel=${(event: Event) => {
+                event.preventDefault();
+                if (this.publishProgressComplete) this.closePublishProgress();
+              }}
+            >
+              <h2 id="publish-progress-title" tabindex="-1">
+                Build and publishing progress
+              </h2>
+              <p role="status">${progressStatus}</p>
+              ${
+                totalItems
+                  ? html`<progress
+                      aria-label="Publishing progress"
+                      max=${totalItems}
+                      value=${completedItems}
+                    ></progress>`
+                  : html`<progress aria-label="Generating site"></progress>`
+              }
+              <details @toggle=${this.openPublishLog}>
+                <summary>View publishing log</summary>
+                <ol
+                  class="publish-progress-log"
+                  role="log"
+                  aria-label="Build and publishing log"
+                  aria-live="polite"
+                  @scroll=${(event: Event) => {
+                    const log = event.currentTarget as HTMLElement;
+                    this.publishProgressLogFollowing =
+                      log.scrollTop + log.clientHeight >= log.scrollHeight - 4;
+                  }}
+                >
+                  ${progressEvents.map((progressEvent) => {
+                    const line = publishProgressLine(progressEvent);
+                    return html`<li>
+                      ${
+                        line.icon
+                          ? html`<span aria-hidden="true">${line.icon}</span>`
+                          : nothing
+                      }
+                      <span>${line.text}</span>
+                    </li>`;
+                  })}
+                </ol>
+              </details>
+              <div class="dialog-actions">
+                <button
+                  type="button"
+                  class="btn"
+                  ?disabled=${!this.publishProgressComplete}
+                  @click=${() => this.closePublishProgress()}
+                >
+                  Close
+                </button>
+              </div>
+            </dialog>`
+          : nothing
+      }
       <edaha-embed-dialog></edaha-embed-dialog>
       <edaha-file-conflict></edaha-file-conflict>`;
   }

@@ -67,4 +67,39 @@ describe("publishing", () => {
     expect(finallyHook).toHaveBeenCalledOnce();
     expect(context.status).toBe("errored");
   });
+
+  it("reports skipped items distinctly from completed items", async () => {
+    const plugin: PublisherPlugin = {
+      name: "Test",
+      options: {},
+      publish: { item: async () => false },
+    };
+    const item: PublishRunItem = {
+      kind: "asset",
+      file: {
+        name: "index.html",
+        path: "index.html",
+        size: 1,
+        mimeType: "text/html",
+        content: new Uint8Array([1]),
+        contentDigest: "",
+      },
+    };
+    const context: PublishRunContext = {
+      kind: "build",
+      startTime: new Date(),
+      endTime: undefined,
+      status: "running",
+      errors: [],
+      config: { plugin: "Test" },
+    };
+    const onItem = vi.fn();
+
+    await runPublisher(plugin, [item], context, onItem);
+
+    expect(onItem).toHaveBeenCalledWith(
+      expect.objectContaining({ item, status: "skipped" }),
+    );
+    expect(context.status).toBe("completed");
+  });
 });

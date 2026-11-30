@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   EditorArticle,
   EditorArticleData,
+  PublishProgressEvent,
 } from "../../../../server/types";
 import type { EditorApi } from "../../../editorApi";
 import { ApiError } from "../../../editorApi";
@@ -1506,11 +1507,86 @@ describe("edaha-article changes", () => {
     expect(publish.textContent?.trim()).toBe("Save & Publish");
     publish.click();
     await settle(element);
-    expect(api.publish).toHaveBeenCalledWith({
-      kind: "save",
-      type: "article",
-      article: "hello",
+    expect(api.publish).toHaveBeenCalledWith(
+      {
+        kind: "save",
+        type: "article",
+        article: "hello",
+      },
+      expect.any(Function),
+    );
+  });
+
+  it("should show streamed build and publishing progress in a dialog", async () => {
+    const { element, api } = await setup();
+    const result = { status: "completed" as const, runs: [] };
+    api.publish.mockImplementation(async (_options, onProgress) => {
+      const events: PublishProgressEvent[] = [
+        { type: "build-start" },
+        {
+          type: "build-file",
+          path: "news/hello/index.html",
+          size: 12,
+          elapsedMs: 100,
+        },
+        {
+          type: "build-complete",
+          totalFiles: 1,
+          totalBytes: 12,
+          elapsedMs: 100,
+        },
+        {
+          type: "publish-start",
+          output: "production",
+          target: "sftp",
+          total: 1,
+          completed: 0,
+          totalItems: 1,
+        },
+        {
+          type: "publish-item",
+          output: "production",
+          target: "sftp",
+          label: "news/hello",
+          path: "news/hello/index.html",
+          size: 12,
+          status: "completed",
+          elapsedMs: 500,
+          completed: 1,
+          totalItems: 1,
+        },
+        {
+          type: "publish-complete",
+          output: "production",
+          target: "sftp",
+          total: 1,
+          totalBytes: 12,
+          elapsedMs: 500,
+          status: "completed",
+          completed: 1,
+          totalItems: 1,
+        },
+        { type: "complete", result },
+      ];
+      events.forEach((event) => onProgress?.(event));
+      return result;
     });
+
+    await element.save(true);
+    await settle(element);
+
+    const dialog = find<HTMLDialogElement>(element, ".publish-progress-dialog");
+    expect(dialog.querySelector('[role="status"]')?.textContent).toBe(
+      "Publishing complete",
+    );
+    expect(dialog.querySelector("progress")).toHaveProperty("value", 1);
+    expect(
+      dialog.querySelector(".publish-progress-log")?.textContent,
+    ).toContain("news/hello/index.html");
+    expect(button(dialog, "Close").disabled).toBe(false);
+    button(dialog, "Close").click();
+    await settle(element);
+    expect(element.querySelector(".publish-progress-dialog")).toBeNull();
   });
 });
 

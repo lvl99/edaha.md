@@ -228,6 +228,32 @@ describe("staticFiles", () => {
 });
 
 describe("buildSite", () => {
+  it("reports each generated file with its relative path and byte size", async () => {
+    const space = await workspace();
+    const onFileGenerated = vi.fn();
+    const result = await buildSite({
+      siteDir: space.siteDir,
+      logger: { warn: vi.fn() },
+      fetch: vi.fn(() => Promise.reject(new Error("offline"))),
+      onFileGenerated,
+    });
+
+    expect(onFileGenerated).toHaveBeenCalledTimes(result.files.length);
+    const generatedPaths = onFileGenerated.mock.calls
+      .map(([file]) => file.path)
+      .sort();
+    expect(generatedPaths).toEqual([...result.files].sort());
+    expect(onFileGenerated.mock.calls[0]?.[0]).toMatchObject({
+      path: expect.any(String),
+      size: expect.any(Number),
+      elapsedMs: expect.any(Number),
+    });
+    expect(onFileGenerated.mock.calls[0]?.[0].size).toBeGreaterThan(0);
+    expect(onFileGenerated.mock.calls[0]?.[0].elapsedMs).toBeGreaterThanOrEqual(
+      0,
+    );
+  });
+
   it("should build articles, lists and feeds at their types' paths and publish them", async () => {
     const space = await workspace();
     const { result, logger, read } = await build(space, "https://example.com/");

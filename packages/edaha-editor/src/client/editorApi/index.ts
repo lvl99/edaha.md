@@ -21,6 +21,8 @@ import type {
   MetadataValidation,
   RecentArticles,
   UploadResult,
+  PublishProgressEvent,
+  PublishResult,
 } from "../../server/types/index.ts";
 import { isShared, sharedFilePath } from "../../server/types/index.ts";
 
@@ -104,17 +106,10 @@ export interface PreviewPage {
   outputs: string[];
 }
 
-/** Result of a backend publishing request */
-export interface PublishResult {
-  status: "running" | "errored" | "completed";
-  runs?: {
-    output: string;
-    target: string;
-    status: "running" | "errored" | "completed";
-    errors: string[];
-  }[];
-  errors?: string[];
-}
+export type {
+  PublishProgressEvent,
+  PublishResult,
+} from "../../server/types/index.ts";
 
 /**
  * Talks to the editor's local server (see src/server/app.ts): the page's own, or another at `baseUrl`.
@@ -314,15 +309,60 @@ export class EditorApi {
   }
 
   /** Publish through the editor server's configured backend publisher plugins */
-  publish(
+  async publish(
     options: {
       kind?: "build" | "save" | "delete";
       type?: string;
       article?: string;
       output?: string[];
     } = {},
+    onProgress?: (event: PublishProgressEvent) => void,
   ): Promise<PublishResult> {
-    return this.send("POST", "/api/publish", options);
+    const response = await this.fetch(this.url("/api/publish"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(options),
+    });
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        errors?: string[];
+      };
+      throw new ApiError(
+        body.error ??
+          body.errors?.[0] ??
+          `Request failed with ${response.status}`,
+      );
+    }
+    if (!response.headers.get("content-type")?.includes("application/x-ndjson"))
+      return (await response.json()) as PublishResult;
+
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Publishing progress stream is unavailable");
+    const decoder = new TextDecoder();
+    let remaining = "";
+    let result: PublishResult | undefined;
+    const readEvent = (line: string) => {
+      if (!line) return;
+      const event = JSON.parse(line) as PublishProgressEvent;
+      onProgress?.(event);
+      if (event.type === "complete") result = event.result;
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        remaining += decoder.decode(value, { stream: !done });
+        const lines = remaining.split("\n");
+        remaining = lines.pop() ?? "";
+        lines.forEach(readEvent);
+        if (done) break;
+      }
+      readEvent(remaining);
+    } finally {
+      reader.releaseLock();
+    }
+    if (!result) throw new Error("Publishing ended without a result");
+    return result;
   }
 
   /** The site's embed plugins */

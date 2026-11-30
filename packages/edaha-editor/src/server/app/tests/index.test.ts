@@ -92,6 +92,34 @@ const ARTICLE = {
 };
 
 describe("createEditorApp", () => {
+  it("streams build-file progress and a final publishing result", async () => {
+    const { app, dir } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    const config = await readFile(configPath, "utf8");
+    await writeFile(configPath, config.replace("publishDir: ../site\n", ""));
+    const response = await app.request(
+      "/api/publish",
+      json("POST", { kind: "build" }),
+    );
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+
+    expect(response.headers.get("content-type")).toContain(
+      "application/x-ndjson",
+    );
+    expect(events[0]).toEqual({ type: "build-start" });
+    expect(events.some((event) => event.type === "build-file")).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: "complete",
+      result: {
+        status: "errored",
+        errors: ["No publish targets are configured"],
+      },
+    });
+  });
+
   it("should refuse changes from other origins", async () => {
     const { app } = await setup();
     for (const origin of [undefined, "https://evil.example"]) {

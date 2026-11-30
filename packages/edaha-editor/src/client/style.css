@@ -884,6 +884,32 @@ edaha-article-data-field textarea {
   border: 1px solid;
 }
 
+.publish-progress-dialog {
+  width: min(42rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+
+.publish-progress-dialog::backdrop {
+  background: rgb(0 0 0 / 40%);
+}
+
+.publish-progress-dialog progress {
+  width: 100%;
+}
+
+.publish-progress-log {
+  max-height: 100px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  padding-inline-start: 1.5rem;
+}
+
+.publish-progress-log li {
+  display: flex;
+  gap: 0.5rem;
+}
+
 /* A dialog's buttons, together in a row (wrapping when narrow), 1em apart */
 .dialog-actions {
   display: flex;

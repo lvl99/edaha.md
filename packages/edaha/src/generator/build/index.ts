@@ -94,6 +94,12 @@ export interface BuildOptions {
   siteUrl?: string | undefined;
   /** Where warnings go (defaults to console) */
   logger?: Logger;
+  /** Called after each file has been generated */
+  onFileGenerated?: (file: {
+    path: string;
+    size: number;
+    elapsedMs: number;
+  }) => void;
   /** Fetches extra data for embeds (defaults to the global fetch) */
   fetch?: typeof fetch;
   /** Embed plugins added after the config file's `plugins` (a key in both uses the config file's). Default: none */
@@ -549,12 +555,29 @@ export const buildSite = async (
   }
   const files: string[] = [];
   const write = async (file: string, contents: string) => {
+    const startTime = Date.now();
     if (!dryRun) {
       const path = join(outputDir, file);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, contents);
     }
     files.push(file);
+    options.onFileGenerated?.({
+      path: file,
+      size: new TextEncoder().encode(contents).byteLength,
+      elapsedMs: Date.now() - startTime,
+    });
+  };
+  const reportCopiedFile = async (
+    path: string,
+    source: string,
+    elapsedMs: number,
+  ) => {
+    options.onFileGenerated?.({
+      path,
+      size: (await stat(source)).size,
+      elapsedMs,
+    });
   };
   // A dry run's render problems, each with the pages it was found on
   const problems = new Map<
@@ -718,11 +741,23 @@ export const buildSite = async (
 
   // Article pages with their assets; index articles also get their type's list
   for (const { article, dir, folder } of articles) {
-    if (!dryRun)
+    if (!dryRun) {
+      const assets = (await listFiles(dir)).filter(
+        (file) => file !== "article.md",
+      );
+      const startTime = Date.now();
       await cp(dir, join(outputDir, folder), {
         recursive: true,
         filter: (path) => path !== join(dir, "article.md"),
       });
+      const elapsedMs = Date.now() - startTime;
+      for (const file of assets)
+        await reportCopiedFile(
+          join(folder, file).split(sep).join("/"),
+          join(dir, file),
+          elapsedMs,
+        );
+    }
     const list =
       article.slug === "index" ? firstPages.get(article.type) : undefined;
     for (const { file, extension } of templates.outputs(
@@ -765,8 +800,10 @@ export const buildSite = async (
         `${config.staticDir}/${file} has the same path as an article's file; rename one of them`,
       );
   for (const [file, source] of statics) {
+    const startTime = Date.now();
     await mkdir(dirname(join(outputDir, file)), { recursive: true });
     await cp(source, join(outputDir, file));
+    await reportCopiedFile(file, source, Date.now() - startTime);
   }
 
   // Shared files: at their website path, beside the articles and static files, or in their own folder when hosted
@@ -782,8 +819,15 @@ export const buildSite = async (
       throw new Error(
         `${config.files.dir}/${file} has the same path as an article's or a static file; rename one of them`,
       );
+    const startTime = Date.now();
     await mkdir(dirname(target), { recursive: true });
     await cp(join(sharedFilesDir, file), target);
+    if (!hosted)
+      await reportCopiedFile(
+        join(config.files.path, file).split(sep).join("/"),
+        join(sharedFilesDir, file),
+        Date.now() - startTime,
+      );
   }
 
   // Publish into the website's root, without replacing anything already there

@@ -21,6 +21,68 @@ export interface ArticleLocation {
   slug: string;
 }
 
+/** The result of publishing through the editor server */
+export interface PublishResult {
+  status: "running" | "errored" | "completed";
+  runs?: {
+    output: string;
+    target: string;
+    status: "running" | "errored" | "completed";
+    errors: string[];
+  }[];
+  errors?: string[];
+}
+
+/** A progress event streamed by the editor server while building and publishing */
+export type PublishProgressEvent =
+  | { type: "build-start" }
+  | {
+      type: "build-file";
+      path: string;
+      size: number;
+      elapsedMs: number;
+    }
+  | {
+      type: "build-complete";
+      totalFiles: number;
+      totalBytes: number;
+      elapsedMs: number;
+    }
+  | {
+      type: "publish-start";
+      output: string;
+      target: string;
+      total: number;
+      completed: number;
+      totalItems: number;
+    }
+  | {
+      type: "publish-item";
+      output: string;
+      target: string;
+      label: string;
+      path: string;
+      size: number;
+      status: "completed" | "skipped" | "errored";
+      elapsedMs: number;
+      completed: number;
+      totalItems: number;
+      error?: string;
+    }
+  | {
+      type: "publish-complete";
+      output: string;
+      target: string;
+      total: number;
+      totalBytes: number;
+      elapsedMs: number;
+      status: "errored" | "completed";
+      completed: number;
+      totalItems: number;
+      error?: string;
+    }
+  | { type: "complete"; result: PublishResult };
+
 /** An article in the editor's article list */
 export interface ArticleSummary {
   type: string;

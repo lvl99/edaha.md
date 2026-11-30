@@ -169,6 +169,12 @@ export const runPublisher = async (
   plugin: PublisherPlugin,
   items: readonly PublishRunItem[],
   context: PublishRunContext,
+  onItem?: (progress: {
+    item: PublishRunItem;
+    status: "completed" | "skipped" | "errored";
+    error?: Error;
+    elapsedMs: number;
+  }) => void,
 ): Promise<PublishRunContext> => {
   context.status = "running";
   context.errors = [];
@@ -176,8 +182,14 @@ export const runPublisher = async (
   try {
     await plugin.publish.beforeAll?.(items, context);
     for (const item of items) {
+      const startTime = Date.now();
       try {
-        await plugin.publish.item?.(item, context);
+        const result = await plugin.publish.item?.(item, context);
+        onItem?.({
+          item,
+          status: result === false ? "skipped" : "completed",
+          elapsedMs: Date.now() - startTime,
+        });
       } catch (error) {
         const publishedError: PublishRunItemError = {
           timestamp: new Date(),
@@ -185,6 +197,12 @@ export const runPublisher = async (
           item,
         };
         context.errors.push(publishedError);
+        onItem?.({
+          item,
+          status: "errored",
+          error: publishedError.error,
+          elapsedMs: Date.now() - startTime,
+        });
         await plugin.publish.catch?.(publishedError, context);
       }
     }

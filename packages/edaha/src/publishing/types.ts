@@ -100,7 +100,10 @@ export interface PublisherPlugin {
       items: readonly PublishRunItem[],
       context: PublishRunContext,
     ) => Promise<void>;
-    item?: (item: PublishRunItem, context: PublishRunContext) => Promise<void>;
+    item?: (
+      item: PublishRunItem,
+      context: PublishRunContext,
+    ) => Promise<void> | Promise<boolean>;
     catch?: (
       error: PublishRunItemError,
       context: PublishRunContext,

@@ -42,6 +42,8 @@ import type {
   EmbedInfo,
   EmbedValidation,
   MetadataValidation,
+  PublishProgressEvent,
+  PublishResult,
 } from "../types/index.ts";
 
 /** Read search parameters as text or numbers, undefined when empty or not a number */
@@ -65,6 +67,15 @@ const FILE_KINDS: readonly FileKind[] = [
 
 /** The ways a file query can sort */
 const FILE_SORTS: readonly FileSort[] = ["name", "kind", "size", "location"];
+
+/** A readable label for a generated publishing item */
+const publishItemLabel = (item: PublishRunItem): string => {
+  if (item.kind === "article" && item.article)
+    return `${item.article.type}/${item.article.slug}`;
+  if (item.kind === "list" && item.list)
+    return `${item.list.type}/${item.list.slug}`;
+  return item.file.path;
+};
 
 /**
  * Read a file query from a URL's search parameters, e.g. "?search=photo&kind=image&sort=size&order=desc&page=2".
@@ -554,121 +565,270 @@ export const createEditorApp = (
       article?: string;
       output?: string[];
     }>();
-    const kind = body.kind ?? "build";
-    const location = store.publishLocation();
-    const result = await buildSite({
-      siteDir: location.siteDir,
-      configFile: location.configFile,
-    });
-    const publishing = await store.publishing();
-    if (!Object.keys(publishing.publish).length)
-      return c.json(
-        { status: "errored", errors: ["No publish targets are configured"] },
-        422,
-      );
-
-    const articles = result.articles.filter((article) => {
-      const typeMatches = body.type === undefined || article.type === body.type;
-      const articleMatches =
-        body.article === undefined ||
-        body.article === article.slug ||
-        body.article === `${article.type}/${article.slug}`;
-      return typeMatches && articleMatches;
-    });
-    const lists =
-      body.type === undefined
-        ? (result.lists ?? [])
-        : (result.lists ?? []).filter((list) => list.type === body.type);
-    let items: PublishRunItem[];
-    if (kind === "delete" && body.article) {
-      const type = body.type ?? "";
-      const typeUrl =
-        result.site?.types[type]?.url?.replace(/^\/|\/$/g, "") ?? type;
-      const articlePath =
-        body.article === "index"
-          ? `${typeUrl}/index.html`
-          : `${typeUrl}/${body.article}/index.html`;
-      items = [
-        {
-          kind: "asset",
-          file: {
-            name: "index.html",
-            path: articlePath,
-            size: 0,
-            mimeType: "text/html",
-            content: new Uint8Array(),
-            contentDigest: "",
-          },
-        },
-      ];
-    } else {
-      items = await buildPublishItems(result, articles, lists);
-    }
-
-    const outputFilters = body.output ?? [];
-    const runs: {
-      output: string;
-      target: string;
-      status: string;
-      errors: string[];
-    }[] = [];
-    for (const [output, targets] of Object.entries(publishing.publish)) {
-      for (const [target, targetConfig] of Object.entries(targets)) {
-        if (
-          outputFilters.length &&
-          !outputFilters.includes(output) &&
-          !outputFilters.includes(`${output}.${target}`)
-        )
-          continue;
-        const pluginName = String(targetConfig.plugin);
-        const plugin = publishing.publishers.find(
-          (candidate) => candidate.name === pluginName,
-        );
-        if (!plugin) {
-          runs.push({
-            output,
-            target,
-            status: "errored",
-            errors: [
-              `Publisher plugin "${pluginName}" isn't loaded by "plugins"`,
-            ],
-          });
-          continue;
-        }
-        const config = Object.fromEntries(
-          Object.entries(targetConfig).map(([key, value]) => [
-            key,
-            resolvePublisherSecret(value, process.env),
-          ]),
-        );
-        const runContext: PublishRunContext = {
-          kind,
-          startTime: new Date(),
-          endTime: undefined,
-          status: "running",
-          errors: [],
-          config: { ...config, plugin: pluginName },
-          site: result.site,
+    const encoder = new TextEncoder();
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const emit = (event: PublishProgressEvent) => {
+          if (cancelled) return;
+          try {
+            controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+          } catch {
+            // A disconnected editor should not interrupt the server-side publish run.
+            cancelled = true;
+          }
         };
-        await runPublisher(plugin, items, runContext);
-        runs.push({
-          output,
-          target,
-          status: runContext.status,
-          errors: runContext.errors.map((error) => error.error.message),
-        });
-      }
-    }
-    if (!runs.length)
-      return c.json(
-        { status: "errored", errors: ["No publish targets matched"] },
-        422,
-      );
-    return c.json({
-      status: runs.every((run) => run.status === "completed")
-        ? "completed"
-        : "errored",
-      runs,
+        const complete = (result: PublishResult) =>
+          emit({ type: "complete", result });
+
+        void (async () => {
+          try {
+            emit({ type: "build-start" });
+            const buildStart = Date.now();
+            let totalBytes = 0;
+            const location = store.publishLocation();
+            const result = await buildSite({
+              siteDir: location.siteDir,
+              configFile: location.configFile,
+              onFileGenerated: (file) => {
+                totalBytes += file.size;
+                emit({ type: "build-file", ...file });
+              },
+            });
+            emit({
+              type: "build-complete",
+              totalFiles: result.files.length,
+              totalBytes,
+              elapsedMs: Date.now() - buildStart,
+            });
+            const publishing = await store.publishing();
+            const outputFilters = body.output ?? [];
+            const targets = Object.entries(publishing.publish).flatMap(
+              ([output, outputTargets]) =>
+                Object.entries(outputTargets)
+                  .filter(
+                    ([target]) =>
+                      !outputFilters.length ||
+                      outputFilters.includes(output) ||
+                      outputFilters.includes(`${output}.${target}`),
+                  )
+                  .map(([target, targetConfig]) => ({
+                    output,
+                    target,
+                    targetConfig,
+                  })),
+            );
+            if (!targets.length) {
+              complete({
+                status: "errored",
+                errors: [
+                  Object.keys(publishing.publish).length
+                    ? "No publish targets matched"
+                    : "No publish targets are configured",
+                ],
+              });
+              return;
+            }
+
+            const kind = body.kind ?? "build";
+            const articles = result.articles.filter((article) => {
+              const typeMatches =
+                body.type === undefined || article.type === body.type;
+              const articleMatches =
+                body.article === undefined ||
+                body.article === article.slug ||
+                body.article === `${article.type}/${article.slug}`;
+              return typeMatches && articleMatches;
+            });
+            const lists =
+              body.type === undefined
+                ? (result.lists ?? [])
+                : (result.lists ?? []).filter(
+                    (list) => list.type === body.type,
+                  );
+            let items: PublishRunItem[];
+            if (kind === "delete" && body.article) {
+              const type = body.type ?? "";
+              const typeUrl =
+                result.site?.types[type]?.url?.replace(/^\/|\/$/g, "") ?? type;
+              const articlePath =
+                body.article === "index"
+                  ? `${typeUrl}/index.html`
+                  : `${typeUrl}/${body.article}/index.html`;
+              items = [
+                {
+                  kind: "asset",
+                  file: {
+                    name: "index.html",
+                    path: articlePath,
+                    size: 0,
+                    mimeType: "text/html",
+                    content: new Uint8Array(),
+                    contentDigest: "",
+                  },
+                },
+              ];
+            } else {
+              items = await buildPublishItems(result, articles, lists);
+            }
+
+            const totalItems = targets.length * items.length;
+            let completed = 0;
+            const runs: NonNullable<PublishResult["runs"]> = [];
+            for (const { output, target, targetConfig } of targets) {
+              const pluginName = String(targetConfig.plugin);
+              const plugin = publishing.publishers.find(
+                (candidate) => candidate.name === pluginName,
+              );
+              emit({
+                type: "publish-start",
+                output,
+                target,
+                total: items.length,
+                completed,
+                totalItems,
+              });
+              if (!plugin) {
+                const error = `Publisher plugin "${pluginName}" isn't loaded by "plugins"`;
+                const targetStart = Date.now();
+                for (const item of items) {
+                  completed++;
+                  emit({
+                    type: "publish-item",
+                    output,
+                    target,
+                    label: publishItemLabel(item),
+                    path: item.file.path,
+                    size: item.file.size,
+                    status: "errored",
+                    elapsedMs: 0,
+                    completed,
+                    totalItems,
+                    error,
+                  });
+                }
+                emit({
+                  type: "publish-complete",
+                  output,
+                  target,
+                  total: items.length,
+                  totalBytes: items.reduce(
+                    (total, item) => total + item.file.size,
+                    0,
+                  ),
+                  elapsedMs: Date.now() - targetStart,
+                  status: "errored",
+                  completed,
+                  totalItems,
+                  error,
+                });
+                runs.push({
+                  output,
+                  target,
+                  status: "errored",
+                  errors: [error],
+                });
+                continue;
+              }
+              const config = Object.fromEntries(
+                Object.entries(targetConfig).map(([key, value]) => [
+                  key,
+                  resolvePublisherSecret(value, process.env),
+                ]),
+              );
+              const runContext: PublishRunContext = {
+                kind,
+                startTime: new Date(),
+                endTime: undefined,
+                status: "running",
+                errors: [],
+                config: { ...config, plugin: pluginName },
+                site: result.site,
+              };
+              const targetStart = Date.now();
+              let targetCompleted = 0;
+              await runPublisher(plugin, items, runContext, (progress) => {
+                completed++;
+                targetCompleted++;
+                emit({
+                  type: "publish-item",
+                  output,
+                  target,
+                  label: publishItemLabel(progress.item),
+                  path: progress.item.file.path,
+                  size: progress.item.file.size,
+                  status: progress.status,
+                  elapsedMs: progress.elapsedMs,
+                  completed,
+                  totalItems,
+                  ...(progress.error ? { error: progress.error.message } : {}),
+                });
+              });
+              for (const item of items.slice(targetCompleted)) {
+                completed++;
+                emit({
+                  type: "publish-item",
+                  output,
+                  target,
+                  label: publishItemLabel(item),
+                  path: item.file.path,
+                  size: item.file.size,
+                  status: "errored",
+                  elapsedMs: 0,
+                  completed,
+                  totalItems,
+                  error:
+                    runContext.errors.at(-1)?.error.message ??
+                    "Publisher stopped before processing this file",
+                });
+              }
+              emit({
+                type: "publish-complete",
+                output,
+                target,
+                total: items.length,
+                totalBytes: items.reduce(
+                  (total, item) => total + item.file.size,
+                  0,
+                ),
+                elapsedMs: Date.now() - targetStart,
+                status:
+                  runContext.status === "completed" ? "completed" : "errored",
+                completed,
+                totalItems,
+                ...(runContext.errors[0]
+                  ? { error: runContext.errors[0].error.message }
+                  : {}),
+              });
+              runs.push({
+                output,
+                target,
+                status: runContext.status,
+                errors: runContext.errors.map((error) => error.error.message),
+              });
+            }
+            complete({
+              status: runs.every((run) => run.status === "completed")
+                ? "completed"
+                : "errored",
+              runs,
+            });
+          } catch (error) {
+            complete({
+              status: "errored",
+              errors: [error instanceof Error ? error.message : String(error)],
+            });
+          } finally {
+            if (!cancelled) controller.close();
+          }
+        })();
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    return c.newResponse(stream, {
+      headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
     });
   });
 
