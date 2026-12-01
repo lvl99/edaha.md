@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import mime from "mime-types";
 import { EDITOR_PORT } from "@lvl99dotcom/edaha.md/cli";
 import type { EmbedPlugin } from "@lvl99dotcom/edaha.md/embeds";
+import * as buildCapabilities from "@lvl99dotcom/edaha.md/generator/build";
 import type { ExcludeFile } from "@lvl99dotcom/edaha.md/generator/build";
 import { createEditorApp, previewOriginOf } from "../server/app/index.ts";
 import { ArticleStore } from "../server/store/index.ts";
@@ -16,6 +17,10 @@ import {
 
 /** The editor only listens on this computer's own address, so nothing else on the network can reach it */
 export const EDITOR_HOST = "127.0.0.1";
+
+/** Whether editor-triggered publishing and its installed core support file exclusions. */
+export const EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED =
+  buildCapabilities.BUILD_FILE_EXCLUSION_SUPPORTED === true;
 
 /** The editor's default port (the same as `edaha editor`'s) */
 export { EDITOR_PORT };

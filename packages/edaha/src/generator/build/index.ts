@@ -76,6 +76,9 @@ export { RESERVED_TYPES } from "../config/index.ts";
 /** Used for feeds when neither `SITE_URL` nor `siteUrl` in the config file is set */
 export const DEFAULT_SITE_URL = "http://localhost";
 
+/** The build and publisher item APIs support the excludeFile predicate. */
+export const BUILD_FILE_EXCLUSION_SUPPORTED = true;
+
 /** Return true to exclude an absolute filesystem path from copied or published files. */
 export type ExcludeFile = (path: string) => boolean;
 

@@ -2,6 +2,7 @@
 // article editor is in its own package, @lvl99dotcom/edaha-editor.
 export {
   buildSite,
+  BUILD_FILE_EXCLUSION_SUPPORTED,
   DEFAULT_SITE_URL,
   type BuildOptions,
   type BuildResult,

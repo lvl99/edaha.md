@@ -10,6 +10,7 @@ import type {
   PublishRunItem,
 } from "@lvl99dotcom/edaha.md/publishing";
 import { githubPages } from "@lvl99dotcom/edaha-plugin-github-pages";
+import * as editorApi from "../../../index";
 import {
   articleQuery,
   createEditorApp,
@@ -112,6 +113,7 @@ const ARTICLE = {
 
 describe("createEditorApp", () => {
   it("applies exclusions when building and publishing from the editor", async () => {
+    expect(editorApi.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(true);
     const { app, dir, store } = await setup({
       excludeFile: (path) => path.endsWith("skip.txt"),
     });

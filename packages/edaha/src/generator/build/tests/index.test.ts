@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { THEME_DIR } from "../../../theme";
 import { buildPublishItems } from "../../../publishing";
+import * as coreApi from "../../../index";
 import {
   buildSite,
   foundOn,
@@ -111,6 +112,7 @@ describe("resolveOutputDir", () => {
 
   describe("build file exclusions", () => {
     it("excludes assets at copy time, including files added after enumeration", async () => {
+      expect(coreApi.BUILD_FILE_EXCLUSION_SUPPORTED).toBe(true);
       const space = await workspace();
       const article = "articles/article/first";
       for (const file of [

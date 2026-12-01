@@ -147,6 +147,16 @@ and review existing outputs and publisher behavior.
 When calling `buildPublishItems` directly, pass the predicate as its fourth
 argument to recheck build-output paths before reading them.
 
+To fail closed when using packages that may predate this option, check
+`BUILD_FILE_EXCLUSION_SUPPORTED === true` on `@lvl99dotcom/edaha.md` and
+`EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED === true` on
+`@lvl99dotcom/edaha-editor` before using editor publishing. Check the build
+marker before calling `buildSite` directly. Read the markers from module
+namespace imports so an older package without an export can be detected; an
+absent marker means support is not confirmed. The editor marker also checks
+the core package resolved by the editor; this can differ from the core package
+your application imports. Check both markers.
+
 With `outputDir`, the website is built into that folder: any folder apart from the site's source folders (the articles, templates, static files and shared files folders), and not the site folder or a folder it's in, as it is emptied first. A relative folder is relative to the current folder. Nothing is copied into `publishDir`, and shared files hosted elsewhere (`files.url`) aren't written, so the site's own build and its published copy stay as they are:
 
 ```js

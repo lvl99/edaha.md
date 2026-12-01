@@ -3,7 +3,8 @@ import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as editorApi from "../../index";
 import {
   CLIENT_DIR,
   EDITOR_BASE,
@@ -57,7 +58,28 @@ describe("editorPage", () => {
 });
 
 describe("createEditorServer", () => {
+  it("reports unsupported exclusions when its installed core lacks the capability", async () => {
+    vi.resetModules();
+    vi.doMock(
+      "@lvl99dotcom/edaha.md/generator/build",
+      async (importOriginal) => ({
+        ...(await importOriginal<
+          typeof import("@lvl99dotcom/edaha.md/generator/build")
+        >()),
+        BUILD_FILE_EXCLUSION_SUPPORTED: undefined,
+      }),
+    );
+    try {
+      const api = await import("../../index");
+      expect(api.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(false);
+    } finally {
+      vi.doUnmock("@lvl99dotcom/edaha.md/generator/build");
+      vi.resetModules();
+    }
+  });
+
   it("passes file exclusions to editor-triggered builds", async () => {
+    expect(editorApi.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(true);
     const { siteDir, clientDir } = await setup();
     const configPath = join(siteDir, "edahaconfig.yml");
     await writeFile(
