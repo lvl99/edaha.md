@@ -1,3 +1,4 @@
+import { writeFileSync } from "node:fs";
 import {
   cp,
   mkdir,
@@ -14,6 +15,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { THEME_DIR } from "../../../theme";
+import { buildPublishItems } from "../../../publishing";
 import {
   buildSite,
   foundOn,
@@ -105,6 +107,140 @@ describe("resolveOutputDir", () => {
     expect(() =>
       resolveOutputDir("/site", "build", ["build"], "files.outputDir"),
     ).toThrow('"files.outputDir" must be apart from build, got "build"');
+  });
+
+  describe("build file exclusions", () => {
+    it("excludes assets at copy time, including files added after enumeration", async () => {
+      const space = await workspace();
+      const article = "articles/article/first";
+      for (const file of [
+        `${article}/nested/keep.txt`,
+        `${article}/nested/skip.txt`,
+        "static/skip.txt",
+        "static/keep.txt",
+        "files/skip.txt",
+        "files/keep.txt",
+      ])
+        await writeSiteFile(space, file, file);
+      const nested = join(space.siteDir, article, "nested");
+      const outputNested = join(space.siteDir, "build/news/first/nested");
+      let addedAsset = false;
+      let addedOutput = false;
+      const result = await buildSite({
+        siteDir: space.siteDir,
+        siteUrl: "https://example.com",
+        excludeFile: (path) => {
+          if (path === nested && !addedAsset) {
+            addedAsset = true;
+            writeFileSync(join(nested, "late-skip.txt"), "excluded");
+          }
+          if (path === outputNested && !addedOutput) {
+            addedOutput = true;
+            writeFileSync(join(outputNested, "late-skip.txt"), "excluded");
+          }
+          return path.endsWith("skip.txt");
+        },
+      });
+      expect(addedAsset).toBe(true);
+      expect(addedOutput).toBe(true);
+      for (const file of [
+        "news/first/nested/skip.txt",
+        "news/first/nested/late-skip.txt",
+        "skip.txt",
+        "files/skip.txt",
+      ]) {
+        expect(result.files).not.toContain(file);
+        await expect(
+          readFile(join(result.publishDir!, file)),
+        ).rejects.toThrow();
+      }
+      for (const file of [
+        "news/first/nested/keep.txt",
+        "keep.txt",
+        "files/keep.txt",
+      ])
+        expect(
+          await readFile(join(result.publishDir!, file), "utf8"),
+        ).toContain("keep.txt");
+    });
+
+    it("excludes shared files hosted separately and propagates predicate errors", async () => {
+      const space = await workspace();
+      await writeSiteFile(space, "files/skip.txt", "skip");
+      await writeSiteFile(space, "files/keep.txt", "keep");
+      const config = join(space.siteDir, "edahaconfig.yml");
+      await writeFile(
+        config,
+        `${await readFile(config, "utf8")}\nfiles:\n  url: https://files.example/\n`,
+      );
+      const result = await buildSite({
+        siteDir: space.siteDir,
+        siteUrl: "https://example.com",
+        excludeFile: (path) => path.endsWith("skip.txt"),
+      });
+      expect(
+        await readFile(join(result.filesOutputDir!, "keep.txt"), "utf8"),
+      ).toBe("keep");
+      await expect(
+        readFile(join(result.filesOutputDir!, "skip.txt")),
+      ).rejects.toThrow();
+      await expect(
+        buildSite({
+          siteDir: space.siteDir,
+          excludeFile: () => {
+            throw new Error("exclusion failed");
+          },
+        }),
+      ).rejects.toThrow("exclusion failed");
+    });
+
+    it("rechecks output files when creating publishing items", async () => {
+      const space = await workspace();
+      await writeSiteFile(space, "static/skip.txt", "skip");
+      await writeSiteFile(space, "static/keep.txt", "keep");
+      const result = await buildSite({
+        siteDir: space.siteDir,
+        siteUrl: "https://example.com",
+      });
+      const items = await buildPublishItems(
+        result,
+        result.articles,
+        result.lists,
+        (path) => path.endsWith("skip.txt"),
+      );
+      expect(items.map((item) => item.file.path)).toContain("keep.txt");
+      expect(items.map((item) => item.file.path)).not.toContain("skip.txt");
+    });
+
+    it("omits excluded article alternates from publisher metadata", async () => {
+      const space = await workspace();
+      const result = await buildSite({
+        siteDir: space.siteDir,
+        siteUrl: "https://example.com",
+      });
+      const article = result.articles.find((item) => item.slug === "first")!;
+      article.alternates.push({
+        extension: "json",
+        type: "application/json",
+        url: `${article.url}index.json`,
+      });
+      const alternate = join(result.outputDir, "news/first/index.json");
+      await writeFile(alternate, "{}");
+      result.files.push("news/first/index.json");
+      const items = await buildPublishItems(
+        result,
+        [article],
+        [],
+        (path) => path === alternate,
+      );
+      const published = items.find((item) => item.kind === "article");
+      expect(
+        published?.kind === "article" && published.article?.alternates,
+      ).toEqual([]);
+      expect(items.map((item) => item.file.path)).not.toContain(
+        "news/first/index.json",
+      );
+    });
   });
 });
 

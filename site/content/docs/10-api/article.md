@@ -100,17 +100,52 @@ A site's template can build on the theme's version of itself with `{% extends "@
 
 ### `buildSite` options
 
-| Option       | Type            | Description                                                                                                                                           | Default                                                                                                 |
-| ------------ | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `siteDir`    | String          | The folder to look for a config file in, before the nearest `package.json`'s folder.                                                                  | The current folder                                                                                      |
-| `configFile` | String          | The config file to use instead of looking for one. The site folder is its folder.                                                                     | The first [config file](/docs/03-configuration/#where-it-is-found) found                                |
-| `siteUrl`    | String          | The website's absolute URL, for feeds. Its path (e.g. `/edaha.md`) starts every URL in the pages.                                                     | `siteUrl` in the config file, then `http://localhost` with a warning                                    |
-| `themeDir`   | String          | The theme's folder (with `templates/` and `static/`), which the site's own templates and static files override, instead of the config file's `theme`. | The config file's [`theme`](/docs/03-configuration/#theme), then edaha.md's default theme (`THEME_DIR`) |
-| `plugins`    | EmbedPlugin\[\] | [Embed plugins](/docs/07-embeds/) added after the config file's `plugins`. One with the same key as the config file's is left out.                    | None                                                                                                    |
-| `logger`     | `{ warn }`      | Where warnings go, e.g. about articles with problems.                                                                                                 | `console`                                                                                               |
-| `fetch`      | Function        | Fetches data for embeds that need it, e.g. Bandcamp's.                                                                                                | The global `fetch`                                                                                      |
-| `dryRun`     | Boolean         | Render every page without writing anything, and report pages that can't be rendered in `problems` instead of stopping (see below).                    | `false`                                                                                                 |
-| `outputDir`  | String          | Build into this folder instead, e.g. a temporary folder to look at the website before publishing. See below.                                          | The config file's [`outputDir`](/docs/03-configuration/#outputdir)                                      |
+| Option        | Type            | Description                                                                                                                                           | Default                                                                                                 |
+| ------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `siteDir`     | String          | The folder to look for a config file in, before the nearest `package.json`'s folder.                                                                  | The current folder                                                                                      |
+| `configFile`  | String          | The config file to use instead of looking for one. The site folder is its folder.                                                                     | The first [config file](/docs/03-configuration/#where-it-is-found) found                                |
+| `siteUrl`     | String          | The website's absolute URL, for feeds. Its path (e.g. `/edaha.md`) starts every URL in the pages.                                                     | `siteUrl` in the config file, then `http://localhost` with a warning                                    |
+| `themeDir`    | String          | The theme's folder (with `templates/` and `static/`), which the site's own templates and static files override, instead of the config file's `theme`. | The config file's [`theme`](/docs/03-configuration/#theme), then edaha.md's default theme (`THEME_DIR`) |
+| `plugins`     | EmbedPlugin\[\] | [Embed plugins](/docs/07-embeds/) added after the config file's `plugins`. One with the same key as the config file's is left out.                    | None                                                                                                    |
+| `logger`      | `{ warn }`      | Where warnings go, e.g. about articles with problems.                                                                                                 | `console`                                                                                               |
+| `fetch`       | Function        | Fetches data for embeds that need it, e.g. Bandcamp's.                                                                                                | The global `fetch`                                                                                      |
+| `dryRun`      | Boolean         | Render every page without writing anything, and report pages that can't be rendered in `problems` instead of stopping (see below).                    | `false`                                                                                                 |
+| `outputDir`   | String          | Build into this folder instead, e.g. a temporary folder to look at the website before publishing. See below.                                          | The config file's [`outputDir`](/docs/03-configuration/#outputdir)                                      |
+| `excludeFile` | Function        | Return `true` for an absolute path to omit it from asset copies and publishing. See below.                                                            | None                                                                                                    |
+
+### Excluding files
+
+Applications can provide the same synchronous predicate to `buildSite`,
+`startEditor` or `createEditorServer`. The editor uses it for builds started
+by its publish action:
+
+```ts
+import { basename } from "node:path";
+import { buildSite } from "@lvl99dotcom/edaha.md";
+import { startEditor } from "@lvl99dotcom/edaha-editor";
+
+const excludeFile = (path: string) => basename(path) === "notes.private";
+await buildSite({ siteDir: "my-site", excludeFile });
+const editor = await startEditor({ siteDir: "my-site", excludeFile });
+```
+
+The predicate receives absolute native filesystem paths, including article
+assets, theme and site static files, shared files, and build-output paths.
+It is checked during copying as well as enumeration, and before output files
+are read into publishing items. Recursive copies also pass directory paths;
+returning `true` for a directory skips its subtree in those copies. For
+enumerated static and shared files, match each file path instead. Omit the
+option to keep the default behavior. Predicate errors stop the build or
+publishing run.
+
+This is a path filter, not a security boundary: it does not inspect file
+contents or resolve aliases and symlinks, filter generated page content, remove
+untracked files already in a publish directory, or control what publisher
+plugins do independently. Keep sensitive data outside published source trees
+and review existing outputs and publisher behavior.
+
+When calling `buildPublishItems` directly, pass the predicate as its fourth
+argument to recheck build-output paths before reading them.
 
 With `outputDir`, the website is built into that folder: any folder apart from the site's source folders (the articles, templates, static files and shared files folders), and not the site folder or a folder it's in, as it is emptied first. A relative folder is relative to the current folder. Nothing is copied into `publishDir`, and shared files hosted elsewhere (`files.url`) aren't written, so the site's own build and its published copy stay as they are:
 

@@ -226,6 +226,10 @@ const editor = await startEditor({ siteDir: "my-site", port: 5180 });
 console.log(`Open ${editor.url}`);
 ```
 
+`buildSite` and `startEditor` accept an `excludeFile` predicate for omitting
+selected paths from asset copies and publishing. See [API](https://edaha.md/docs/10-api/#excluding-files)
+for its scope and limitations.
+
 ## Development
 
 edaha.md is a [pnpm workspace](https://pnpm.io/workspaces). Run these in the workspace's folder:

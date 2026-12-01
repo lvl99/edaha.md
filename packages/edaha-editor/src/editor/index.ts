@@ -6,6 +6,7 @@ import { Hono } from "hono";
 import mime from "mime-types";
 import { EDITOR_PORT } from "@lvl99dotcom/edaha.md/cli";
 import type { EmbedPlugin } from "@lvl99dotcom/edaha.md/embeds";
+import type { ExcludeFile } from "@lvl99dotcom/edaha.md/generator/build";
 import { createEditorApp, previewOriginOf } from "../server/app/index.ts";
 import { ArticleStore } from "../server/store/index.ts";
 import {
@@ -47,6 +48,8 @@ export interface EditorServerOptions extends SiteConfigOptions {
   frameAncestors?: readonly string[];
   /** Embed plugins added after the config file's `plugins` (a key in both uses the config file's). Default: none */
   plugins?: readonly EmbedPlugin[];
+  /** Exclude paths from build copies and publishing. */
+  excludeFile?: ExcludeFile;
   /**
    * Hide the "edaha.md" title, e.g. in an app that shows the editor in its own window (Home still goes back to the
    * welcome prompt). Default: false
@@ -158,6 +161,7 @@ const editorServerParts = async (
     frameAncestors: options.frameAncestors,
     fetch: options.fetch,
     plugins: options.plugins,
+    excludeFile: options.excludeFile,
     previewOrigin,
   });
 

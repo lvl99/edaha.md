@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -57,6 +57,35 @@ describe("editorPage", () => {
 });
 
 describe("createEditorServer", () => {
+  it("passes file exclusions to editor-triggered builds", async () => {
+    const { siteDir, clientDir } = await setup();
+    const configPath = join(siteDir, "edahaconfig.yml");
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace("publishDir: ../site\n", ""),
+    );
+    await mkdir(join(siteDir, "static"), { recursive: true });
+    await writeFile(join(siteDir, "static/skip.txt"), "skip");
+    await writeFile(join(siteDir, "static/keep.txt"), "keep");
+    const app = await createEditorServer({
+      siteDir,
+      clientDir,
+      excludeFile: (path) => path.endsWith("skip.txt"),
+    });
+    const response = await app.request("/api/publish", {
+      method: "POST",
+      headers: {
+        Origin: editorUrl(EDITOR_PORT),
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    await response.text();
+    expect(await readFile(join(siteDir, "build/keep.txt"), "utf8")).toBe(
+      "keep",
+    );
+    await expect(readFile(join(siteDir, "build/skip.txt"))).rejects.toThrow();
+  });
   it("should serve the editor page and its files", async () => {
     const { siteDir, clientDir } = await setup();
     const app = await createEditorServer({ siteDir, clientDir });

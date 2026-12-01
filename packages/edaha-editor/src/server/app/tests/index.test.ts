@@ -1,11 +1,14 @@
 import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import type { EmbedPlugin } from "@lvl99dotcom/edaha.md/embeds";
-import type { PublisherPlugin } from "@lvl99dotcom/edaha.md/publishing";
+import type {
+  PublisherPlugin,
+  PublishRunItem,
+} from "@lvl99dotcom/edaha.md/publishing";
 import { githubPages } from "@lvl99dotcom/edaha-plugin-github-pages";
 import {
   articleQuery,
@@ -69,7 +72,12 @@ const MEDIA = {
 } satisfies EmbedPlugin;
 
 /** An editor app over a copy of the fixture site */
-const setup = async (options: { plugins?: EmbedPlugin[] } = {}) => {
+const setup = async (
+  options: {
+    plugins?: EmbedPlugin[];
+    excludeFile?: (path: string) => boolean;
+  } = {},
+) => {
   const dir = await mkdtemp(join(tmpdir(), "edaha-app-"));
   await cp(FIXTURE, dir, { recursive: true });
   const store = new ArticleStore(
@@ -103,6 +111,46 @@ const ARTICLE = {
 };
 
 describe("createEditorApp", () => {
+  it("applies exclusions when building and publishing from the editor", async () => {
+    const { app, dir, store } = await setup({
+      excludeFile: (path) => path.endsWith("skip.txt"),
+    });
+    const configPath = join(dir, "edahaconfig.yml");
+    const publishDir = join(dir, "..", `${basename(dir)}-published`);
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace(
+        "publishDir: ../site",
+        `publishDir: ../${basename(publishDir)}`,
+      ),
+    );
+    await mkdir(join(dir, "static"), { recursive: true });
+    await writeFile(join(dir, "static/skip.txt"), "skip");
+    await writeFile(join(dir, "static/keep.txt"), "keep");
+    const item = vi.fn<(item: PublishRunItem) => Promise<void>>(async () => {});
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers: [
+        {
+          name: "Test",
+          packageName: "@example/test",
+          options: {},
+          publish: { item },
+        },
+      ],
+      publish: { production: { testing: [{ plugin: "@example/test" }] } },
+    });
+    const response = await app.request("/api/publish", json("POST", {}));
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1).result).toMatchObject({ status: "completed" });
+    const paths = item.mock.calls.map(([published]) => published.file.path);
+    expect(paths).toContain("keep.txt");
+    expect(paths).not.toContain("skip.txt");
+    await expect(readFile(join(dir, "build/skip.txt"))).rejects.toThrow();
+    await expect(readFile(join(publishDir, "skip.txt"))).rejects.toThrow();
+  });
   it("exposes only safe choices and publishes only the selected service", async () => {
     const { app, dir, store } = await setup();
     const configPath = join(dir, "edahaconfig.yml");

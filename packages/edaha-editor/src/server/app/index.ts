@@ -10,7 +10,11 @@ import {
   type EmbedPlugin,
   type EmbedSources,
 } from "@lvl99dotcom/edaha.md/embeds";
-import { buildSite, withPlugins } from "@lvl99dotcom/edaha.md/generator/build";
+import {
+  buildSite,
+  withPlugins,
+  type ExcludeFile,
+} from "@lvl99dotcom/edaha.md/generator/build";
 import { withFieldEnvironment } from "@lvl99dotcom/edaha.md/generator/fields";
 import {
   buildPublishItems,
@@ -181,6 +185,8 @@ export interface EditorAppOptions {
   fetch?: typeof fetch | undefined;
   /** Embed plugins added after the config file's `plugins` (a key in both uses the config file's). Default: none */
   plugins?: readonly EmbedPlugin[] | undefined;
+  /** Exclude paths from build copies and publishing. */
+  excludeFile?: ExcludeFile | undefined;
   /**
    * Optional; the origin preview pages and embed frames are shown from, e.g. "http://localhost:5180": an address of
    * the same server that isn't the editor's own, so they run in an origin (and site) of their own. The API answers
@@ -446,6 +452,7 @@ export const createEditorApp = (
     frameAncestors = [],
     fetch: fetchFn = (...args) => fetch(...args),
     plugins: givenPlugins = [],
+    excludeFile,
     previewOrigin,
   }: EditorAppOptions,
 ): Hono => {
@@ -670,6 +677,7 @@ export const createEditorApp = (
               siteDir: location.siteDir,
               configFile: location.configFile,
               siteUrl: process.env.SITE_URL,
+              excludeFile,
               onFileGenerated: (file) => {
                 totalBytes += file.size;
                 emit({ type: "build-file", ...file });
@@ -755,7 +763,12 @@ export const createEditorApp = (
                 },
               ];
             } else {
-              items = await buildPublishItems(result, articles, lists);
+              items = await buildPublishItems(
+                result,
+                articles,
+                lists,
+                excludeFile,
+              );
             }
             if (!result.site)
               throw new Error("The generated site's URL is unavailable");

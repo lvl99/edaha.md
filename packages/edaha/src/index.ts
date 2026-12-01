@@ -5,6 +5,7 @@ export {
   DEFAULT_SITE_URL,
   type BuildOptions,
   type BuildResult,
+  type ExcludeFile,
 } from "./generator/build/index.ts";
 export {
   checkSite,
