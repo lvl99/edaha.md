@@ -22,6 +22,7 @@ import {
 } from "../generator/metadata/index.ts";
 import type { Logger } from "../generator/types/index.ts";
 import { isPublisherPlugin } from "../publishing/index.ts";
+import type { PublisherFallbacks } from "../publishing/types.ts";
 import {
   EMBED_BLOCK,
   splitEmbed,
@@ -241,6 +242,7 @@ export const checkEmbedPlugins = (plugins: unknown[]): EmbedPlugin[] => {
 export const loadPlugins = async (
   entries: unknown,
   fromDir: string,
+  publisherFallbacks?: PublisherFallbacks,
 ): Promise<unknown[]> => {
   if (entries === undefined || entries === null) return [];
   if (!Array.isArray(entries))
@@ -263,7 +265,28 @@ export const loadPlugins = async (
               : plugin,
           );
       };
-      const resolved = require.resolve(entry);
+      let resolved: string;
+      try {
+        resolved = require.resolve(entry);
+      } catch (error) {
+        const missing = error as NodeJS.ErrnoException;
+        if (
+          missing.code === "MODULE_NOT_FOUND" &&
+          missing.message.startsWith(`Cannot find module '${entry}'\n`) &&
+          publisherFallbacks &&
+          Object.hasOwn(publisherFallbacks, entry)
+        ) {
+          const fallback = publisherFallbacks[entry];
+          if (!isPublisherPlugin(fallback))
+            throw new Error(
+              `fallback for "${entry}" is not a publisher plugin`,
+              { cause: error },
+            );
+          addPlugins(fallback);
+          continue;
+        }
+        throw error;
+      }
       let packageDir = dirname(resolved);
       for (;;) {
         try {
@@ -275,11 +298,14 @@ export const loadPlugins = async (
           packageDir = parent;
         }
       }
-      try {
-        const manifestText = await readFile(
-          join(packageDir, "edahaplugin.yml"),
-          "utf8",
-        );
+      const manifestText = await readFile(
+        join(packageDir, "edahaplugin.yml"),
+        "utf8",
+      ).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return undefined;
+        throw error;
+      });
+      if (manifestText !== undefined) {
         const manifest = parse(manifestText) as {
           embed?: unknown;
           publisher?: unknown;
@@ -291,20 +317,21 @@ export const loadPlugins = async (
         let loaded = false;
         for (const script of scripts) {
           const scriptPath = join(packageDir, script);
-          try {
-            await readFile(scriptPath, "utf8");
-            const module = (await import(pathToFileURL(scriptPath).href)) as {
-              default?: unknown;
-            };
-            addPlugins(module.default);
-            loaded = true;
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-          }
+          const exists = await readFile(scriptPath, "utf8").then(
+            () => true,
+            (error: NodeJS.ErrnoException) => {
+              if (error.code === "ENOENT") return false;
+              throw error;
+            },
+          );
+          if (!exists) continue;
+          const module = (await import(pathToFileURL(scriptPath).href)) as {
+            default?: unknown;
+          };
+          addPlugins(module.default);
+          loaded = true;
         }
         if (loaded) continue;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
       const module = (await import(pathToFileURL(resolved).href)) as {
         default?: unknown;

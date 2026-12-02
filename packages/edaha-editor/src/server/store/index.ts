@@ -375,6 +375,8 @@ export class ArticleStore {
 
   private readonly configFile: string;
 
+  private readonly publisherFallbacks: SiteConfig["publisherFallbacks"];
+
   /** The site's templates folder, relative to the site folder */
   private readonly templatesDir: string;
 
@@ -415,6 +417,7 @@ export class ArticleStore {
   ) {
     this.indexOptions = options;
     this.configFile = site.configFile;
+    this.publisherFallbacks = site.publisherFallbacks;
     this.siteDir = site.siteDir;
     this.themeDir = themeDir ?? site.themeDir ?? THEME_DIR;
     this.articlesDir = join(site.siteDir, site.config.articlesDir);
@@ -435,7 +438,12 @@ export class ArticleStore {
    * editor
    */
   private async config() {
-    return (await loadSiteConfig({ configFile: this.configFile })).config;
+    return (
+      await loadSiteConfig({
+        configFile: this.configFile,
+        publisherFallbacks: this.publisherFallbacks,
+      })
+    ).config;
   }
 
   /**
@@ -465,8 +473,15 @@ export class ArticleStore {
   }
 
   /** The site folder and config file used by the backend publish request. */
-  publishLocation(): { siteDir: string; configFile: string } {
-    return { siteDir: this.siteDir, configFile: this.configFile };
+  publishLocation(): Pick<
+    SiteConfig,
+    "siteDir" | "configFile" | "publisherFallbacks"
+  > {
+    return {
+      siteDir: this.siteDir,
+      configFile: this.configFile,
+      publisherFallbacks: this.publisherFallbacks,
+    };
   }
 
   /**

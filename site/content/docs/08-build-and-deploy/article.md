@@ -100,7 +100,7 @@ edaha publish --output production
 edaha publish --output "production.sftp"
 ```
 
-Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.
+Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. For SFTP, configure a verified `hostKeyFingerprint` as described in [Configuration](/docs/03-configuration/#publish); without it, the server is not authenticated.
 
 FTP and SFTP publishers upload up to five files at a time by default, using separate connections. Set `concurrentUploads` on a target to change the maximum number of connections. It must be a positive integer; use `1` for sequential uploads. The server must allow the configured number of connections.
 

@@ -112,6 +112,48 @@ const ARTICLE = {
 };
 
 describe("createEditorApp", () => {
+  it("checks all selected publisher policies before running any publisher", async () => {
+    const { dir, store } = await setup();
+    const configPath = join(dir, "edahaconfig.yml");
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace("publishDir: ../site\n", ""),
+    );
+    const item = vi.fn(async () => {});
+    vi.spyOn(store, "publishing").mockResolvedValue({
+      publishers: [
+        { name: "First", packageName: "first", options: {}, publish: { item } },
+        {
+          name: "Second",
+          packageName: "second",
+          options: {},
+          publish: { item },
+        },
+      ],
+      publish: {
+        production: { testing: [{ plugin: "first" }, { plugin: "second" }] },
+      },
+    });
+    const validatePublisher = vi.fn(({ config }) => {
+      if (config.plugin === "second") throw new Error("Policy rejected");
+    });
+    const app = createEditorApp(store, {
+      allowedOrigins: [ORIGIN],
+      validatePublisher,
+    });
+    const response = await app.request("/api/publish", json("POST", {}));
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1).result).toMatchObject({
+      status: "errored",
+      errors: ["Policy rejected"],
+    });
+    expect(validatePublisher).toHaveBeenCalledTimes(2);
+    expect(item).not.toHaveBeenCalled();
+    store.close();
+  });
   it("applies exclusions when building and publishing from the editor", async () => {
     expect(editorApi.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(true);
     const { app, dir, store } = await setup({

@@ -217,6 +217,85 @@ console.log(`${config.name}: ${Object.keys(config.types).join(", ")}`);
 
 It takes `siteDir`, `configFile` and `logger`, like `buildSite`. Besides the config file, its folder and its settings, it gives `themeDir`: the folder of the theme named in the config file's `theme`, or `undefined` for the default theme. The config helpers it uses are exported too: `findConfigFile` (which file would be used), `readConfigFile` (its raw settings) and `parseConfig` (check settings and fill in defaults; give it plugin objects, as it doesn't load packages).
 
+### Fallback publishers
+
+An application that embeds edaha.md can supply publisher plugins for sites that
+do not have those packages installed. The site must still name each package in
+its `plugins` list and configure it in `publish`:
+
+<!-- embed:codehighlight -->
+
+```ts
+import {
+  buildSite,
+  loadSiteConfig,
+  updateConfigFile,
+} from "@lvl99dotcom/edaha.md";
+import { startEditor } from "@lvl99dotcom/edaha-editor";
+import publisher from "example-publisher";
+
+const publisherFallbacks = { "example-publisher": publisher };
+await loadSiteConfig({ siteDir: "my-site", publisherFallbacks });
+await updateConfigFile(
+  "my-site/edahaconfig.yml",
+  { name: "Notes" },
+  { publisherFallbacks },
+);
+await buildSite({ siteDir: "my-site", publisherFallbacks });
+const editor = await startEditor({ siteDir: "my-site", publisherFallbacks });
+```
+
+<!-- /embed:codehighlight -->
+
+`createEditorServer` and `checkSite` accept the same option. The map is
+`PublisherFallbacks`: package names to `PublisherPlugin` objects. Normal Node
+package resolution from the config file's folder takes precedence; a fallback
+is used only when the named package cannot be resolved. An installed package
+that fails to resolve its entry point, load, initialize or validate is an error,
+not a reason to use the fallback. Missing packages without a matching fallback
+remain errors. Fallbacks do not load embed plugins, themes, or packages imported
+directly by JavaScript configuration. The editor retains the mapping when it
+reloads configuration and builds for publishing; it is not written to the site
+configuration.
+
+Before using this API with independently installed packages, check
+`PUBLISHER_FALLBACKS_SUPPORTED === true` on `@lvl99dotcom/edaha.md` and
+`EDITOR_PUBLISHER_FALLBACKS_SUPPORTED === true` on `@lvl99dotcom/edaha-editor`.
+The editor marker also checks its own installed core's config and build support.
+
+Applications can enforce a publishing policy with `validatePublisher` on
+`startEditor` or `createEditorServer`. It is called for every selected, loaded
+publisher with `{ plugin, config, output, target }` after reading the current
+site config and resolving options, before any publisher runs. Throw to reject
+the request. Check `EDITOR_PUBLISHER_POLICY_SUPPORTED === true` before relying
+on this option. For example, to require a verified SFTP pin:
+
+<!-- embed:codehighlight -->
+
+```ts
+const validatePublisher = ({ plugin, config }) => {
+  if (config.plugin !== "@lvl99dotcom/edaha-plugin-sftp") return;
+  if (
+    !("hostKeyFingerprintSupported" in plugin) ||
+    plugin.hostKeyFingerprintSupported !== true ||
+    typeof config.hostKeyFingerprint !== "string" ||
+    !config.hostKeyFingerprint.trim()
+  )
+    throw new Error("SFTP host-key verification is required");
+};
+```
+
+<!-- /embed:codehighlight -->
+
+The supported SFTP publisher validates the fingerprint and verifies each
+connection; an older site-installed publisher lacks the object property and is
+rejected by this policy. The callback receives resolved secrets, so do not log
+or expose its `config`. Config changes after a publish request reads its
+configuration take effect on the next request. This policy applies only to
+editor publishing, not the CLI or another application's publishing code. A
+capability property is a declaration by plugin code, not proof that untrusted
+or malicious code actually verifies anything.
+
 ### Changing the config file
 
 `updateConfigFile` changes a config file's top-level settings, e.g. from an app's settings screen. A value sets a setting, and `undefined` removes it:

@@ -26,6 +26,7 @@ export {
   CONFIG_FILES,
   findConfigFile,
   loadSiteConfig,
+  PUBLISHER_FALLBACKS_SUPPORTED,
   readConfigFile,
   updateConfigFile,
   type ConfigChanges,
@@ -79,6 +80,7 @@ export {
   type PublishRunItemList,
   type PublisherOptionSchema,
   type PublisherPlugin,
+  type PublisherFallbacks,
   type PublishConfig,
 } from "./publishing/index.ts";
 export {

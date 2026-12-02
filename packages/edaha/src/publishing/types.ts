@@ -122,3 +122,6 @@ export interface PublisherPlugin {
     finally?: (context: PublishRunContext) => Promise<void>;
   };
 }
+
+/** Publisher plugins supplied by an embedding application, keyed by package name */
+export type PublisherFallbacks = Readonly<Record<string, PublisherPlugin>>;

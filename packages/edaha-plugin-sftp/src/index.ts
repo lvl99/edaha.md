@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { createHash, timingSafeEqual } from "node:crypto";
 import Client from "ssh2-sftp-client";
 import type {
   PublisherPlugin,
@@ -11,6 +12,27 @@ interface SftpClientState {
   directories: Map<string, Promise<void>>;
   directoryQueue: Promise<void>;
 }
+
+/** An SFTP publisher that verifies configured SHA256 host-key fingerprints */
+export interface SftpPublisherPlugin extends PublisherPlugin {
+  readonly hostKeyFingerprintSupported: true;
+}
+
+/** Validate and decode an OpenSSH SHA256 host-key fingerprint */
+const hostKeyFingerprint = (value: unknown): Buffer | undefined => {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" && /^SHA256:[A-Za-z0-9+/]{43}$/.test(value)) {
+    const encoded = value.slice(7);
+    const decoded = Buffer.from(encoded, "base64");
+    if (
+      decoded.length === 32 &&
+      decoded.toString("base64url") ===
+        encoded.replace(/\+/g, "-").replace(/\//g, "_")
+    )
+      return decoded;
+  }
+  throw new Error('"hostKeyFingerprint" must be an OpenSSH SHA256 fingerprint');
+};
 
 /** Read the configured maximum number of concurrent uploads */
 const concurrentUploads = ({ config }: PublishRunContext): number => {
@@ -25,9 +47,10 @@ const concurrentUploads = ({ config }: PublishRunContext): number => {
 const state = (context: { [key: string]: unknown }): SftpClientState =>
   context.sftp as SftpClientState;
 
-export const sftp: PublisherPlugin = {
+export const sftp: SftpPublisherPlugin = {
   name: "SFTP",
   packageName: "@lvl99dotcom/edaha-plugin-sftp",
+  hostKeyFingerprintSupported: true,
   description: "Publish generated site files to an SFTP server.",
   options: {
     serverUrl: {
@@ -55,6 +78,11 @@ export const sftp: PublisherPlugin = {
       type: "string",
       $edahaField: { text: true },
     },
+    hostKeyFingerprint: {
+      title: "SSH host-key fingerprint (SHA256)",
+      type: "string",
+      $edahaField: { text: true },
+    },
     path: {
       title: "Output path",
       type: "string",
@@ -71,6 +99,7 @@ export const sftp: PublisherPlugin = {
     concurrency: concurrentUploads,
     beforeAll: async (_items, context, workerCount = 1) => {
       const config = context.config;
+      const fingerprint = hostKeyFingerprint(config.hostKeyFingerprint);
       const serverUrl = String(config.serverUrl ?? "");
       context.sftp = {
         clients: [],
@@ -95,6 +124,13 @@ export const sftp: PublisherPlugin = {
           password:
             config.password === undefined ? undefined : String(config.password),
           privateKey,
+          ...(fingerprint && {
+            hostVerifier: (key: Buffer) =>
+              timingSafeEqual(
+                createHash("sha256").update(key).digest(),
+                fingerprint,
+              ),
+          }),
         });
       }
     },
