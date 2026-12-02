@@ -92,6 +92,9 @@ export interface BuildOptions {
   siteDir?: string | undefined;
   /** The config file to use instead of looking for one */
   configFile?: string | undefined;
+  /** Publishers to use only when their package cannot be resolved from the site */
+  publisherFallbacks?:
+    import("../../publishing/types.ts").PublisherFallbacks | undefined;
   /**
    * The theme folder (holds templates/ and static/) that the site's own files override, instead of the config's
    * `theme`. Default: the config's `theme`, else THEME_DIR
@@ -459,6 +462,7 @@ export const buildSite = async (
   const siteConfig = await loadSiteConfig({
     siteDir: options.siteDir,
     configFile: options.configFile,
+    publisherFallbacks: options.publisherFallbacks,
     logger,
   });
   const { configFile, siteDir, config } = siteConfig;

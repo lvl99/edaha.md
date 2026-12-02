@@ -58,6 +58,46 @@ describe("editorPage", () => {
 });
 
 describe("createEditorServer", () => {
+  it("uses fallback publishers for config reload and the editor's publish build", async () => {
+    const { siteDir, clientDir } = await setup();
+    const configPath = join(siteDir, "edahaconfig.yml");
+    const item = vi.fn(async () => {});
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace(
+        "publishDir: ../site\n",
+        "",
+      ) +
+        "\nplugins:\n  - example-publisher\npublish:\n  production:\n    testing:\n      - plugin: example-publisher\n",
+    );
+    const app = await createEditorServer({
+      siteDir,
+      clientDir,
+      publisherFallbacks: {
+        "example-publisher": {
+          name: "Fallback",
+          options: {},
+          publish: { item },
+        },
+      },
+    });
+    const choices = await app.request("/api/publish/choices");
+    expect(await choices.text()).toContain("example-publisher");
+    const response = await app.request("/api/publish", {
+      method: "POST",
+      headers: {
+        Origin: editorUrl(EDITOR_PORT),
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.at(-1).result.status).toBe("completed");
+    expect(item).toHaveBeenCalled();
+  });
   it("reports unsupported exclusions when its installed core lacks the capability", async () => {
     vi.resetModules();
     vi.doMock(

@@ -7,6 +7,7 @@ import { withFieldEnvironment } from "../fields/index.ts";
 import { resolveTheme } from "../../theme/index.ts";
 import { parseConfig, type EdahaConfig } from "../config/index.ts";
 import type { Logger } from "../types/index.ts";
+import type { PublisherFallbacks } from "../../publishing/types.ts";
 
 /** Config file names (without extension), in the order they are looked for */
 export const CONFIG_NAMES = [
@@ -35,6 +36,8 @@ export interface SiteConfig {
   config: EdahaConfig;
   /** The folder of the theme the config's `theme` names, or undefined for edaha.md's default theme (THEME_DIR) */
   themeDir?: string | undefined;
+  /** Application-provided fallback publishers retained for subsequent config reads */
+  publisherFallbacks?: PublisherFallbacks | undefined;
 }
 
 /** Options for finding and reading a site's config file */
@@ -45,6 +48,8 @@ export interface SiteConfigOptions {
   configFile?: string | undefined;
   /** Where warnings go */
   logger?: Logger | undefined;
+  /** Publishers to use only when their package cannot be resolved from the site */
+  publisherFallbacks?: PublisherFallbacks | undefined;
 }
 
 /** A file's modification time, or undefined if it isn't a file */
@@ -147,14 +152,15 @@ const fileError = (file: string, error: unknown) =>
 const siteConfigFrom = async (
   configFile: string,
   data: unknown,
+  publisherFallbacks?: PublisherFallbacks,
 ): Promise<SiteConfig> => {
   const siteDir = dirname(configFile);
   if (data && typeof data === "object" && "plugins" in data)
     try {
-      (data as { plugins: unknown }).plugins = await loadPlugins(
-        data.plugins,
-        siteDir,
-      );
+      data = {
+        ...data,
+        plugins: await loadPlugins(data.plugins, siteDir, publisherFallbacks),
+      };
     } catch (error) {
       throw fileError(configFile, error);
     }
@@ -166,7 +172,13 @@ const siteConfigFrom = async (
       : await resolveTheme(config.theme, siteDir).catch((error: Error) => {
           throw fileError(configFile, error);
         });
-  return { configFile, siteDir, config, themeDir };
+  return {
+    configFile,
+    siteDir,
+    config,
+    themeDir,
+    ...(publisherFallbacks === undefined ? {} : { publisherFallbacks }),
+  };
 };
 
 /**
@@ -182,7 +194,11 @@ export const loadSiteConfig = async (
   const configFile = options.configFile
     ? resolve(options.configFile)
     : await findConfigFile(options.siteDir ?? ".", options.logger);
-  return siteConfigFrom(configFile, await readConfigFile(configFile));
+  return siteConfigFrom(
+    configFile,
+    await readConfigFile(configFile),
+    options.publisherFallbacks,
+  );
 };
 
 /** Changes to a config file's top-level settings, by name: a value sets the setting, `undefined` removes it */
@@ -242,6 +258,7 @@ export const changeConfigText = (
 export const updateConfigFile = async (
   file: string,
   changes: ConfigChanges,
+  options: Pick<SiteConfigOptions, "publisherFallbacks"> = {},
 ): Promise<SiteConfig> => {
   const configFile = resolve(file);
   let text: string;
@@ -258,6 +275,7 @@ export const updateConfigFile = async (
   const site = await siteConfigFrom(
     configFile,
     extension === "json" ? JSON.parse(text) : parse(text),
+    options.publisherFallbacks,
   );
   const temporary = `${configFile}.${process.pid}.tmp`;
   try {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -188,6 +188,71 @@ describe("loadPlugins", () => {
     expect(await loadPlugins(["edaha-plugin-test"], dir)).toMatchObject([
       { name: "Display name", packageName: "edaha-plugin-test" },
     ]);
+  });
+
+  it("uses a fallback only for a missing package and prefers the site's plugin", async () => {
+    const dir = await site('{ name: "Site", options: {}, publish: {} }');
+    const fallback = { name: "Fallback", options: {}, publish: {} };
+    const fallbacks = {
+      "edaha-plugin-test": fallback,
+      "edaha-plugin-missing": fallback,
+    };
+    expect(await loadPlugins(["edaha-plugin-test"], dir, fallbacks)).toEqual([
+      {
+        name: "Site",
+        packageName: "edaha-plugin-test",
+        options: {},
+        publish: {},
+      },
+    ]);
+    expect(await loadPlugins(["edaha-plugin-missing"], dir, fallbacks)).toEqual(
+      [{ ...fallback, packageName: "edaha-plugin-missing" }],
+    );
+    await expect(
+      loadPlugins(["edaha-plugin-missing"], dir, {
+        "edaha-plugin-missing": plain,
+      } as never),
+    ).rejects.toThrow("is not a publisher plugin");
+  });
+
+  it("does not fall back for broken installed packages or dependencies", async () => {
+    const fallback = { name: "Fallback", options: {}, publish: {} };
+    const fallbacks = { "edaha-plugin-test": fallback };
+    const broken = await site('require("missing-transitive-dependency")');
+    await expect(
+      loadPlugins(["edaha-plugin-test"], broken, fallbacks),
+    ).rejects.toThrow("missing-transitive-dependency");
+    const missingMain = await site("{}");
+    await writeFile(
+      join(missingMain, "node_modules/edaha-plugin-test/package.json"),
+      JSON.stringify({ name: "edaha-plugin-test", main: "missing.js" }),
+    );
+    await rm(join(missingMain, "node_modules/edaha-plugin-test/index.js"));
+    await expect(
+      loadPlugins(["edaha-plugin-test"], missingMain, fallbacks),
+    ).rejects.toThrow("missing.js");
+    const invalid = await site('{ name: "Invalid" }');
+    expect(
+      await loadPlugins(["edaha-plugin-test"], invalid, fallbacks),
+    ).toEqual([{ name: "Invalid" }]);
+  });
+
+  it("reports errors from an installed manifest script instead of hiding them", async () => {
+    const dir = await site('{ name: "Main", options: {}, publish: {} }');
+    const pkg = join(dir, "node_modules/edaha-plugin-test");
+    await writeFile(
+      join(pkg, "edahaplugin.yml"),
+      "publisher:\n  - publisher.js\n",
+    );
+    await writeFile(
+      join(pkg, "publisher.js"),
+      'throw Object.assign(new Error("initialization failed"), { code: "ENOENT" });',
+    );
+    await expect(
+      loadPlugins(["edaha-plugin-test"], dir, {
+        "edaha-plugin-test": { name: "Fallback", options: {}, publish: {} },
+      }),
+    ).rejects.toThrow("initialization failed");
   });
 
   it("should reject a setting that isn't a list, and name packages that can't be loaded", async () => {

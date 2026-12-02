@@ -676,6 +676,7 @@ export const createEditorApp = (
             const result = await buildSite({
               siteDir: location.siteDir,
               configFile: location.configFile,
+              publisherFallbacks: location.publisherFallbacks,
               siteUrl: process.env.SITE_URL,
               excludeFile,
               onFileGenerated: (file) => {

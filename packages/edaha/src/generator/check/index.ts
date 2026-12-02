@@ -242,6 +242,9 @@ export interface CheckOptions {
   siteDir?: string | undefined;
   /** The config file, if one was named */
   configFile?: string | undefined;
+  /** Publishers to use only when their package cannot be resolved from the site */
+  publisherFallbacks?:
+    import("../../publishing/types.ts").PublisherFallbacks | undefined;
   /** The theme folder (default: the config's theme, or the default theme) */
   themeDir?: string | undefined;
   /** Where warnings go (default: console) */
@@ -260,6 +263,7 @@ export const checkSite = async (
   const site = await loadSiteConfig({
     siteDir: options.siteDir,
     configFile: options.configFile,
+    publisherFallbacks: options.publisherFallbacks,
     logger: options.logger ?? console,
   });
   const themeDir = options.themeDir ?? site.themeDir ?? THEME_DIR;

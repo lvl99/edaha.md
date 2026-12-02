@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { checkSite } from "../../check/index.ts";
 import {
   changeConfigText,
   CONFIG_FILES,
@@ -155,6 +156,98 @@ describe("findConfigFile", () => {
 });
 
 describe("loadSiteConfig", () => {
+  it("validates fallback publisher settings and retains fallbacks when updating config", async () => {
+    const { siteDir } = await project();
+    const file = join(siteDir, "edahaconfig.yml");
+    const publisherFallbacks = {
+      "example-publisher": {
+        name: "Example",
+        options: {
+          token: {
+            title: "Token",
+            type: "string" as const,
+            $edahaField: { password: true as const, sensitive: true as const },
+          },
+        },
+        publish: {},
+      },
+    };
+    await writeFile(
+      file,
+      `${FORMATS.yml}plugins:\n  - example-publisher\npublish:\n  production:\n    testing:\n      - plugin: example-publisher\n        token: literal\n`,
+    );
+    await expect(
+      loadSiteConfig({ siteDir, publisherFallbacks }),
+    ).rejects.toThrow("must use an environment variable reference");
+    await writeFile(
+      file,
+      `${FORMATS.yml}plugins:\n  - example-publisher\npublish:\n  production:\n    testing:\n      - plugin: example-publisher\n        token:\n          env: EXAMPLE_TOKEN\n`,
+    );
+    const site = await loadSiteConfig({ siteDir, publisherFallbacks });
+    expect(site.config.publishers[0]?.packageName).toBe("example-publisher");
+    await expect(checkSite({ siteDir, publisherFallbacks })).resolves.toEqual(
+      [],
+    );
+    const updated = await updateConfigFile(
+      file,
+      { name: "Changed" },
+      { publisherFallbacks },
+    );
+    expect(updated.config.name).toBe("Changed");
+    expect(updated.publisherFallbacks).toBe(publisherFallbacks);
+    await expect(
+      updateConfigFile(file, { name: "No fallback" }),
+    ).rejects.toThrow('plugin "example-publisher" couldn\'t be loaded');
+  });
+
+  it("reports an invalid installed plugin instead of using a fallback", async () => {
+    const { siteDir } = await project();
+    const pkg = join(siteDir, "node_modules/example-publisher");
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, "package.json"), '{"main":"index.js"}');
+    await writeFile(
+      join(pkg, "index.js"),
+      'module.exports = { name: "Invalid" };',
+    );
+    await writeFile(
+      join(siteDir, "edahaconfig.yml"),
+      `${FORMATS.yml}plugins:\n  - example-publisher\n`,
+    );
+    await expect(
+      loadSiteConfig({
+        siteDir,
+        publisherFallbacks: {
+          "example-publisher": { name: "Fallback", options: {}, publish: {} },
+        },
+      }),
+    ).rejects.toThrow('"plugins" must be embed plugins');
+  });
+
+  it("does not mutate cached JavaScript configuration during reload", async () => {
+    const { siteDir } = await project();
+    await writeFile(
+      join(siteDir, "edaha.config.mjs"),
+      'export default { name: "News", description: "Updates", plugins: ["example-publisher"] };',
+    );
+    const publisherFallbacks = {
+      "example-publisher": { name: "Fallback", options: {}, publish: {} },
+    };
+    expect(
+      (await loadSiteConfig({ siteDir, publisherFallbacks })).config
+        .publishers[0]?.name,
+    ).toBe("Fallback");
+    const pkg = join(siteDir, "node_modules/example-publisher");
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, "package.json"), '{"main":"index.js"}');
+    await writeFile(
+      join(pkg, "index.js"),
+      'module.exports = { name: "Site", options: {}, publish: {} };',
+    );
+    expect(
+      (await loadSiteConfig({ siteDir, publisherFallbacks })).config
+        .publishers[0]?.name,
+    ).toBe("Site");
+  });
   it("should find, read and validate the config file", async () => {
     const { root, siteDir } = await project();
     await writeFile(join(root, "edaha.config.mjs"), FORMATS.mjs as string);

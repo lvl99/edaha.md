@@ -79,6 +79,7 @@ export {
   type PublishRunItemList,
   type PublisherOptionSchema,
   type PublisherPlugin,
+  type PublisherFallbacks,
   type PublishConfig,
 } from "./publishing/index.ts";
 export {
