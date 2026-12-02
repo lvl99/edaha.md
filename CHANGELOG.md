@@ -2,6 +2,57 @@
 
 edaha.md follows [semantic versioning](https://semver.org).
 
+## @lvl99dotcom/edaha.md 0.9.2 (2026-12-03)
+
+Applications can provide fallback publisher plugins for sites.
+
+### Fixed
+
+- Nothing.
+
+### Added
+
+- `loadSiteConfig`, `updateConfigFile`, `buildSite` and `checkSite` accept `publisherFallbacks` for publisher packages missing from a site, and `PublisherFallbacks` and `PUBLISHER_FALLBACKS_SUPPORTED` are exported.
+- Docs: [fallback publishers](https://edaha.md/docs/10-api/#fallback-publishers).
+
+### Changed
+
+- Nothing.
+
+## @lvl99dotcom/edaha-editor 0.9.2 (2026-12-03)
+
+Embedded applications can retain fallback publishers and enforce publishing policies in the editor.
+
+### Fixed
+
+- Nothing.
+
+### Added
+
+- The editor accepts `publisherFallbacks`, exposes publisher capability flags, and supports `validatePublisher` to reject a selected publisher before it runs.
+- Docs: [fallback publishers and publishing policies](https://edaha.md/docs/10-api/#fallback-publishers).
+
+### Changed
+
+- Nothing.
+
+## @lvl99dotcom/edaha-plugin-sftp 0.9.1 (2026-12-03)
+
+SFTP publishing can verify configured SSH host-key fingerprints.
+
+### Fixed
+
+- Nothing.
+
+### Added
+
+- The SFTP publisher verifies configured OpenSSH SHA256 `hostKeyFingerprint` values on every connection and exposes `hostKeyFingerprintSupported`.
+- Docs: [SFTP host-key verification](https://edaha.md/docs/03-configuration/#publish).
+
+### Changed
+
+- Nothing.
+
 ## @lvl99dotcom/edaha.md 0.9.1 (2026-12-02)
 
 Exclude selected files from generated asset copies and published output.
