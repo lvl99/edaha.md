@@ -4,6 +4,7 @@ export {
   createEditorServer,
   EDITOR_HOST,
   EDITOR_PORT,
+  EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED,
   startEditor,
   type EditorServer,
   type EditorServerOptions,

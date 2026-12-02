@@ -1,9 +1,10 @@
 import { existsSync } from "node:fs";
-import { cp, mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as editorApi from "../../index";
 import {
   CLIENT_DIR,
   EDITOR_BASE,
@@ -57,6 +58,56 @@ describe("editorPage", () => {
 });
 
 describe("createEditorServer", () => {
+  it("reports unsupported exclusions when its installed core lacks the capability", async () => {
+    vi.resetModules();
+    vi.doMock(
+      "@lvl99dotcom/edaha.md/generator/build",
+      async (importOriginal) => ({
+        ...(await importOriginal<
+          typeof import("@lvl99dotcom/edaha.md/generator/build")
+        >()),
+        BUILD_FILE_EXCLUSION_SUPPORTED: undefined,
+      }),
+    );
+    try {
+      const api = await import("../../index");
+      expect(api.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(false);
+    } finally {
+      vi.doUnmock("@lvl99dotcom/edaha.md/generator/build");
+      vi.resetModules();
+    }
+  });
+
+  it("passes file exclusions to editor-triggered builds", async () => {
+    expect(editorApi.EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED).toBe(true);
+    const { siteDir, clientDir } = await setup();
+    const configPath = join(siteDir, "edahaconfig.yml");
+    await writeFile(
+      configPath,
+      (await readFile(configPath, "utf8")).replace("publishDir: ../site\n", ""),
+    );
+    await mkdir(join(siteDir, "static"), { recursive: true });
+    await writeFile(join(siteDir, "static/skip.txt"), "skip");
+    await writeFile(join(siteDir, "static/keep.txt"), "keep");
+    const app = await createEditorServer({
+      siteDir,
+      clientDir,
+      excludeFile: (path) => path.endsWith("skip.txt"),
+    });
+    const response = await app.request("/api/publish", {
+      method: "POST",
+      headers: {
+        Origin: editorUrl(EDITOR_PORT),
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    await response.text();
+    expect(await readFile(join(siteDir, "build/keep.txt"), "utf8")).toBe(
+      "keep",
+    );
+    await expect(readFile(join(siteDir, "build/skip.txt"))).rejects.toThrow();
+  });
   it("should serve the editor page and its files", async () => {
     const { siteDir, clientDir } = await setup();
     const app = await createEditorServer({ siteDir, clientDir });

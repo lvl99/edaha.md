@@ -76,6 +76,12 @@ export { RESERVED_TYPES } from "../config/index.ts";
 /** Used for feeds when neither `SITE_URL` nor `siteUrl` in the config file is set */
 export const DEFAULT_SITE_URL = "http://localhost";
 
+/** The build and publisher item APIs support the excludeFile predicate. */
+export const BUILD_FILE_EXCLUSION_SUPPORTED = true;
+
+/** Return true to exclude an absolute filesystem path from copied or published files. */
+export type ExcludeFile = (path: string) => boolean;
+
 /** Options for building the site */
 export interface BuildOptions {
   /**
@@ -105,6 +111,8 @@ export interface BuildOptions {
   fetch?: typeof fetch;
   /** Embed plugins added after the config file's `plugins` (a key in both uses the config file's). Default: none */
   plugins?: readonly EmbedPlugin[];
+  /** Exclude paths from asset copies and publishing. Called with absolute source and build-output paths. */
+  excludeFile?: ExcludeFile | undefined;
   /**
    * Render every page without writing anything (the output, publish and shared files folders are left as they are),
    * to check the templates: a page that can't be rendered is reported in the result's `problems` instead of stopping
@@ -283,10 +291,14 @@ export const resolvePublishDir = (siteDir: string, folder: string): string => {
  */
 export const staticFiles = async (
   dirs: string[],
+  excludeFile?: ExcludeFile,
 ): Promise<Map<string, string>> => {
   const files = new Map<string, string>();
   for (const dir of dirs)
-    for (const file of await listFiles(dir)) files.set(file, join(dir, file));
+    for (const file of await listFiles(dir)) {
+      const source = join(dir, file);
+      if (!excludeFile?.(source)) files.set(file, source);
+    }
   // Sorted by path, comparing characters (not the locale's order)
   return new Map([...files].sort(([a], [b]) => Number(a > b) - Number(a < b)));
 };
@@ -451,7 +463,9 @@ export const buildSite = async (
   });
   const { configFile, siteDir, config } = siteConfig;
   const configName = basename(configFile);
-  const themeDir = options.themeDir ?? siteConfig.themeDir ?? THEME_DIR;
+  const themeDir = resolve(
+    options.themeDir ?? siteConfig.themeDir ?? THEME_DIR,
+  );
   /** Run a check of the config's settings, naming the config file in its error */
   const checkConfig = <T>(check: () => T): T => {
     try {
@@ -530,7 +544,9 @@ export const buildSite = async (
   }
   // Shared files published with the website take their path's first folder at its root
   const sharedFilesDir = join(siteDir, config.files.dir);
-  const sharedFileList = await listFiles(sharedFilesDir);
+  const sharedFileList = (await listFiles(sharedFilesDir)).filter(
+    (file) => !options.excludeFile?.(join(sharedFilesDir, file)),
+  );
   const reservedPaths =
     sharedFileList.length && !hosted
       ? [...config.reservedPaths, config.files.path.split("/")[0] as string]
@@ -752,20 +768,24 @@ export const buildSite = async (
   for (const { article, dir, folder } of articles) {
     if (!dryRun) {
       const assets = (await listFiles(dir)).filter(
-        (file) => file !== "article.md",
+        (file) =>
+          file !== "article.md" && !options.excludeFile?.(join(dir, file)),
       );
       const startTime = Date.now();
       await cp(dir, join(outputDir, folder), {
         recursive: true,
-        filter: (path) => path !== join(dir, "article.md"),
+        filter: (path) =>
+          path === dir ||
+          (path !== join(dir, "article.md") && !options.excludeFile?.(path)),
       });
       const elapsedMs = Date.now() - startTime;
       for (const file of assets)
-        await reportCopiedFile(
-          join(folder, file).split(sep).join("/"),
-          join(dir, file),
-          elapsedMs,
-        );
+        if (await exists(join(outputDir, folder, file)))
+          await reportCopiedFile(
+            join(folder, file).split(sep).join("/"),
+            join(dir, file),
+            elapsedMs,
+          );
     }
     const list =
       article.slug === "index" ? firstPages.get(article.type) : undefined;
@@ -799,16 +819,17 @@ export const buildSite = async (
     };
 
   // Static files (stylesheet, fonts) at the website's root, beside the articles
-  const statics = await staticFiles([
-    join(themeDir, "static"),
-    join(siteDir, config.staticDir),
-  ]);
-  for (const file of statics.keys())
-    if (await exists(join(outputDir, file)))
+  const statics = await staticFiles(
+    [join(themeDir, "static"), join(siteDir, config.staticDir)],
+    options.excludeFile,
+  );
+  for (const [file, source] of statics)
+    if (!options.excludeFile?.(source) && (await exists(join(outputDir, file))))
       throw new Error(
         `${config.staticDir}/${file} has the same path as an article's file; rename one of them`,
       );
   for (const [file, source] of statics) {
+    if (options.excludeFile?.(source)) continue;
     const startTime = Date.now();
     await mkdir(dirname(join(outputDir, file)), { recursive: true });
     await cp(source, join(outputDir, file));
@@ -823,6 +844,7 @@ export const buildSite = async (
     ? filesOutputDir
     : join(outputDir, config.files.path);
   for (const file of sharedOutput ? sharedFileList : []) {
+    if (options.excludeFile?.(join(sharedFilesDir, file))) continue;
     const target = join(sharedOutput as string, file);
     if (!hosted && (await exists(target)))
       throw new Error(
@@ -840,14 +862,20 @@ export const buildSite = async (
   }
 
   // Publish into the website's root, without replacing anything already there
-  const built = await listFiles(outputDir);
+  const built = (await listFiles(outputDir)).filter(
+    (file) => !options.excludeFile?.(join(outputDir, file)),
+  );
   if (publishDir) {
     for (const file of built)
       if (await exists(join(publishDir, file)))
         throw new Error(
           `${file} is already in "publishDir" (${config.publishDir}); remove it there or rename the article`,
         );
-    if (built.length) await cp(outputDir, publishDir, { recursive: true });
+    if (built.length)
+      await cp(outputDir, publishDir, {
+        recursive: true,
+        filter: (path) => path === outputDir || !options.excludeFile?.(path),
+      });
   }
 
   return {

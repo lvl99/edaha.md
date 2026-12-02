@@ -6,6 +6,8 @@ import { Hono } from "hono";
 import mime from "mime-types";
 import { EDITOR_PORT } from "@lvl99dotcom/edaha.md/cli";
 import type { EmbedPlugin } from "@lvl99dotcom/edaha.md/embeds";
+import * as buildCapabilities from "@lvl99dotcom/edaha.md/generator/build";
+import type { ExcludeFile } from "@lvl99dotcom/edaha.md/generator/build";
 import { createEditorApp, previewOriginOf } from "../server/app/index.ts";
 import { ArticleStore } from "../server/store/index.ts";
 import {
@@ -15,6 +17,10 @@ import {
 
 /** The editor only listens on this computer's own address, so nothing else on the network can reach it */
 export const EDITOR_HOST = "127.0.0.1";
+
+/** Whether editor-triggered publishing and its installed core support file exclusions. */
+export const EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED =
+  buildCapabilities.BUILD_FILE_EXCLUSION_SUPPORTED === true;
 
 /** The editor's default port (the same as `edaha editor`'s) */
 export { EDITOR_PORT };
@@ -47,6 +53,8 @@ export interface EditorServerOptions extends SiteConfigOptions {
   frameAncestors?: readonly string[];
   /** Embed plugins added after the config file's `plugins` (a key in both uses the config file's). Default: none */
   plugins?: readonly EmbedPlugin[];
+  /** Exclude paths from build copies and publishing. */
+  excludeFile?: ExcludeFile;
   /**
    * Hide the "edaha.md" title, e.g. in an app that shows the editor in its own window (Home still goes back to the
    * welcome prompt). Default: false
@@ -158,6 +166,7 @@ const editorServerParts = async (
     frameAncestors: options.frameAncestors,
     fetch: options.fetch,
     plugins: options.plugins,
+    excludeFile: options.excludeFile,
     previewOrigin,
   });
 

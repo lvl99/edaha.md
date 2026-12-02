@@ -6,7 +6,7 @@ import {
   resolveFields,
   withFieldEnvironment,
 } from "../generator/fields/index.ts";
-import type { BuildResult } from "../generator/build/index.ts";
+import type { BuildResult, ExcludeFile } from "../generator/build/index.ts";
 import type { MetadataSchema } from "../generator/metadata/index.ts";
 import type {
   TemplateDataArticle,
@@ -110,12 +110,17 @@ export const buildPublishItems = async (
   result: BuildResult,
   articles: readonly TemplateDataArticle[] = [],
   lists: readonly TemplateDataList[] = [],
+  excludeFile?: ExcludeFile,
 ): Promise<PublishRunItem[]> => {
   const items: PublishRunItem[] = [];
   const articleFiles = new Set<string>();
+  const files = result.files.filter(
+    (file) => !excludeFile?.(join(result.outputDir, file)),
+  );
   for (const article of articles) {
-    for (const fileName of result.files)
+    for (const fileName of files)
       if (fileName === `${article.url.replace(/^\/|\/$/g, "")}/index.html`) {
+        if (excludeFile?.(join(result.outputDir, fileName))) continue;
         articleFiles.add(fileName);
         const file = await publishFile(result.outputDir, fileName);
         items.push({
@@ -124,25 +129,35 @@ export const buildPublishItems = async (
           article: {
             ...article,
             alternates: await Promise.all(
-              article.alternates.map(async (alternate) => {
-                const path = alternate.url.replace(/^\/|\/$/g, "");
-                const alternateFile = await publishFile(
-                  result.outputDir,
-                  path,
-                ).catch(() => ({
-                  ...file,
-                  path,
-                  name: basename(path),
-                }));
-                return { ...alternate, file: alternateFile };
-              }),
+              article.alternates
+                .filter(
+                  (alternate) =>
+                    !excludeFile?.(
+                      join(
+                        result.outputDir,
+                        alternate.url.replace(/^\/|\/$/g, ""),
+                      ),
+                    ),
+                )
+                .map(async (alternate) => {
+                  const path = alternate.url.replace(/^\/|\/$/g, "");
+                  const alternateFile = await publishFile(
+                    result.outputDir,
+                    path,
+                  ).catch(() => ({
+                    ...file,
+                    path,
+                    name: basename(path),
+                  }));
+                  return { ...alternate, file: alternateFile };
+                }),
             ),
           },
         });
       }
   }
   for (const list of lists)
-    for (const fileName of result.files) {
+    for (const fileName of files) {
       const base = list.url.replace(/^\/|\/$/g, "");
       const listFile =
         fileName === (base ? `${base}/index.html` : "index.html") ||
@@ -152,6 +167,7 @@ export const buildPublishItems = async (
           /^index\.[a-z0-9]+$/.test(fileName.split("/").at(-1) ?? "") &&
           fileName.startsWith(`${base}/`));
       if (listFile && !articleFiles.has(fileName)) {
+        if (excludeFile?.(join(result.outputDir, fileName))) continue;
         const file = await publishFile(result.outputDir, fileName);
         items.push({
           kind: "list",
@@ -165,8 +181,11 @@ export const buildPublishItems = async (
       }
     }
   const classified = new Set(items.map((item) => item.file.path));
-  for (const fileName of result.files)
-    if (!classified.has(fileName))
+  for (const fileName of files)
+    if (
+      !classified.has(fileName) &&
+      !excludeFile?.(join(result.outputDir, fileName))
+    )
       items.push({
         kind: "asset",
         file: await publishFile(result.outputDir, fileName),
