@@ -9,6 +9,9 @@ import { parseConfig, type EdahaConfig } from "../config/index.ts";
 import type { Logger } from "../types/index.ts";
 import type { PublisherFallbacks } from "../../publishing/types.ts";
 
+/** Whether config reads support application-provided fallback publishers */
+export const PUBLISHER_FALLBACKS_SUPPORTED = true;
+
 /** Config file names (without extension), in the order they are looked for */
 export const CONFIG_NAMES = [
   ".edahaconfigrc",

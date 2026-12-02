@@ -35,6 +35,7 @@ import {
   type FilesConfig,
 } from "../config/index.ts";
 import { loadSiteConfig } from "../configFile/index.ts";
+export { PUBLISHER_FALLBACKS_SUPPORTED } from "../configFile/index.ts";
 import { rejectSensitiveFields } from "../fields/index.ts";
 import {
   alternateData,

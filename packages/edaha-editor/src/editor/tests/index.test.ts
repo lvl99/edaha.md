@@ -58,6 +58,125 @@ describe("editorPage", () => {
 });
 
 describe("createEditorServer", () => {
+  it("reports fallback support only when its core supports config and build fallbacks", async () => {
+    expect(editorApi.EDITOR_PUBLISHER_FALLBACKS_SUPPORTED).toBe(true);
+    expect(editorApi.EDITOR_PUBLISHER_POLICY_SUPPORTED).toBe(true);
+    vi.resetModules();
+    vi.doMock(
+      "@lvl99dotcom/edaha.md/generator/build",
+      async (importOriginal) => ({
+        ...(await importOriginal<
+          typeof import("@lvl99dotcom/edaha.md/generator/build")
+        >()),
+        PUBLISHER_FALLBACKS_SUPPORTED: undefined,
+      }),
+    );
+    try {
+      expect(
+        (await import("../../index")).EDITOR_PUBLISHER_FALLBACKS_SUPPORTED,
+      ).toBe(false);
+    } finally {
+      vi.doUnmock("@lvl99dotcom/edaha.md/generator/build");
+      vi.resetModules();
+    }
+  });
+
+  it("reports unsupported fallbacks when its core cannot reload config with them", async () => {
+    vi.resetModules();
+    vi.doMock(
+      "@lvl99dotcom/edaha.md/generator/configFile",
+      async (importOriginal) => ({
+        ...(await importOriginal<
+          typeof import("@lvl99dotcom/edaha.md/generator/configFile")
+        >()),
+        PUBLISHER_FALLBACKS_SUPPORTED: undefined,
+      }),
+    );
+    try {
+      expect(
+        (await import("../../index")).EDITOR_PUBLISHER_FALLBACKS_SUPPORTED,
+      ).toBe(false);
+    } finally {
+      vi.doUnmock("@lvl99dotcom/edaha.md/generator/configFile");
+      vi.resetModules();
+    }
+  });
+
+  it("applies a publisher policy to the reloaded config and selected plugin before publishing", async () => {
+    const { siteDir, clientDir } = await setup();
+    const configPath = join(siteDir, "edahaconfig.yml");
+    const base = (await readFile(configPath, "utf8")).replace(
+      "publishDir: ../site\n",
+      "",
+    );
+    const writeConfig = async (pin: boolean) =>
+      writeFile(
+        configPath,
+        base +
+          "\nplugins:\n  - example-publisher\npublish:\n  production:\n    testing:\n      - plugin: example-publisher\n" +
+          (pin ? "        hostKeyFingerprint: trusted-pin\n" : ""),
+      );
+    await writeConfig(true);
+    const item = vi.fn(async () => {});
+    const fallback = {
+      name: "Fallback",
+      hostKeyFingerprintSupported: true,
+      options: {},
+      publish: { item },
+    };
+    const app = await createEditorServer({
+      siteDir,
+      clientDir,
+      publisherFallbacks: {
+        "example-publisher": fallback,
+      },
+      validatePublisher: ({ plugin, config }) => {
+        if (
+          !("hostKeyFingerprintSupported" in plugin) ||
+          plugin.hostKeyFingerprintSupported !== true ||
+          !config.hostKeyFingerprint
+        )
+          throw new Error("Verified host key required");
+      },
+    });
+    const publish = async () => {
+      const response = await app.request("/api/publish", {
+        method: "POST",
+        headers: {
+          Origin: editorUrl(EDITOR_PORT),
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+      });
+      return (await response.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
+        .at(-1).result;
+    };
+    expect((await publish()).status).toBe("completed");
+    expect(item).toHaveBeenCalled();
+    item.mockClear();
+    await writeConfig(false);
+    expect(await publish()).toMatchObject({
+      status: "errored",
+      errors: ["Verified host key required"],
+    });
+    expect(item).not.toHaveBeenCalled();
+    await writeConfig(true);
+    const pkg = join(siteDir, "node_modules/example-publisher");
+    await mkdir(pkg, { recursive: true });
+    await writeFile(join(pkg, "package.json"), '{"main":"index.js"}');
+    await writeFile(
+      join(pkg, "index.js"),
+      'module.exports = { name: "Old", options: {}, publish: {} };',
+    );
+    expect(await publish()).toMatchObject({
+      status: "errored",
+      errors: ["Verified host key required"],
+    });
+    expect(item).not.toHaveBeenCalled();
+  });
   it("uses fallback publishers for config reload and the editor's publish build", async () => {
     const { siteDir, clientDir } = await setup();
     const configPath = join(siteDir, "edahaconfig.yml");

@@ -14,6 +14,8 @@ import {
   loadSiteConfig,
   type SiteConfigOptions,
 } from "@lvl99dotcom/edaha.md/generator/configFile";
+import * as configCapabilities from "@lvl99dotcom/edaha.md/generator/configFile";
+import type { EditorAppOptions } from "../server/app/index.ts";
 
 /** The editor only listens on this computer's own address, so nothing else on the network can reach it */
 export const EDITOR_HOST = "127.0.0.1";
@@ -21,6 +23,14 @@ export const EDITOR_HOST = "127.0.0.1";
 /** Whether editor-triggered publishing and its installed core support file exclusions. */
 export const EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED =
   buildCapabilities.BUILD_FILE_EXCLUSION_SUPPORTED === true;
+
+/** Whether the editor and its installed core support fallback publishers for reloads and builds */
+export const EDITOR_PUBLISHER_FALLBACKS_SUPPORTED =
+  configCapabilities.PUBLISHER_FALLBACKS_SUPPORTED === true &&
+  buildCapabilities.PUBLISHER_FALLBACKS_SUPPORTED === true;
+
+/** Whether the editor supports a publisher policy applied to each publish request */
+export const EDITOR_PUBLISHER_POLICY_SUPPORTED = true;
 
 /** The editor's default port (the same as `edaha editor`'s) */
 export { EDITOR_PORT };
@@ -55,6 +65,8 @@ export interface EditorServerOptions extends SiteConfigOptions {
   plugins?: readonly EmbedPlugin[];
   /** Exclude paths from build copies and publishing. */
   excludeFile?: ExcludeFile;
+  /** Check selected publishers and resolved options before any publisher is run */
+  validatePublisher?: EditorAppOptions["validatePublisher"];
   /**
    * Hide the "edaha.md" title, e.g. in an app that shows the editor in its own window (Home still goes back to the
    * welcome prompt). Default: false
@@ -167,6 +179,7 @@ const editorServerParts = async (
     fetch: options.fetch,
     plugins: options.plugins,
     excludeFile: options.excludeFile,
+    validatePublisher: options.validatePublisher,
     previewOrigin,
   });
 

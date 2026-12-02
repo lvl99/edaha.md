@@ -258,6 +258,44 @@ directly by JavaScript configuration. The editor retains the mapping when it
 reloads configuration and builds for publishing; it is not written to the site
 configuration.
 
+Before using this API with independently installed packages, check
+`PUBLISHER_FALLBACKS_SUPPORTED === true` on `@lvl99dotcom/edaha.md` and
+`EDITOR_PUBLISHER_FALLBACKS_SUPPORTED === true` on `@lvl99dotcom/edaha-editor`.
+The editor marker also checks its own installed core's config and build support.
+
+Applications can enforce a publishing policy with `validatePublisher` on
+`startEditor` or `createEditorServer`. It is called for every selected, loaded
+publisher with `{ plugin, config, output, target }` after reading the current
+site config and resolving options, before any publisher runs. Throw to reject
+the request. Check `EDITOR_PUBLISHER_POLICY_SUPPORTED === true` before relying
+on this option. For example, to require a verified SFTP pin:
+
+<!-- embed:codehighlight -->
+
+```ts
+const validatePublisher = ({ plugin, config }) => {
+  if (config.plugin !== "@lvl99dotcom/edaha-plugin-sftp") return;
+  if (
+    !("hostKeyFingerprintSupported" in plugin) ||
+    plugin.hostKeyFingerprintSupported !== true ||
+    typeof config.hostKeyFingerprint !== "string" ||
+    !config.hostKeyFingerprint.trim()
+  )
+    throw new Error("SFTP host-key verification is required");
+};
+```
+
+<!-- /embed:codehighlight -->
+
+The supported SFTP publisher validates the fingerprint and verifies each
+connection; an older site-installed publisher lacks the object property and is
+rejected by this policy. The callback receives resolved secrets, so do not log
+or expose its `config`. Config changes after a publish request reads its
+configuration take effect on the next request. This policy applies only to
+editor publishing, not the CLI or another application's publishing code. A
+capability property is a declaration by plugin code, not proof that untrusted
+or malicious code actually verifies anything.
+
 ### Changing the config file
 
 `updateConfigFile` changes a config file's top-level settings, e.g. from an app's settings screen. A value sets a setting, and `undefined` removes it:

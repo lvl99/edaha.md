@@ -253,10 +253,13 @@ publish:
       serverUrl: "sftp.example.com"
       port: 22
       username: "deploy"
+      hostKeyFingerprint: "SHA256:REPLACE_WITH_VERIFIED_SERVER_FINGERPRINT"
       password:
         env: "EDAHA_SFTP_PASSWORD"
       path: "/srv/www"
 ```
+
+For SFTP, set `hostKeyFingerprint` to the server's OpenSSH SHA256 fingerprint, verified through a trusted channel. An administrator can obtain it on the server with `ssh-keygen -lf /path/to/ssh_host_ed25519_key.pub -E sha256`. The publisher checks every connection and rejects a mismatch. Without a fingerprint it does not authenticate the server, so credentials may be exposed to an impostor.
 
 GitHub Pages can publish the same build to an explicitly named repository branch:
 

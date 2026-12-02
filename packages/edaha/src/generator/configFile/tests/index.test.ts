@@ -18,7 +18,9 @@ import {
   packageDir,
   readConfigFile,
   updateConfigFile,
+  PUBLISHER_FALLBACKS_SUPPORTED,
 } from "..";
+import * as coreApi from "../../../index.ts";
 
 const SETTINGS = { name: "News", description: "Updates" };
 
@@ -156,6 +158,10 @@ describe("findConfigFile", () => {
 });
 
 describe("loadSiteConfig", () => {
+  it("exposes the publisher fallback capability", () => {
+    expect(PUBLISHER_FALLBACKS_SUPPORTED).toBe(true);
+    expect(coreApi.PUBLISHER_FALLBACKS_SUPPORTED).toBe(true);
+  });
   it("validates fallback publisher settings and retains fallbacks when updating config", async () => {
     const { siteDir } = await project();
     const file = join(siteDir, "edahaconfig.yml");

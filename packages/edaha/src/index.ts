@@ -26,6 +26,7 @@ export {
   CONFIG_FILES,
   findConfigFile,
   loadSiteConfig,
+  PUBLISHER_FALLBACKS_SUPPORTED,
   readConfigFile,
   updateConfigFile,
   type ConfigChanges,

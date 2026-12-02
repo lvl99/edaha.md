@@ -23,6 +23,8 @@ import {
   runPublisher,
   type PublishRunContext,
   type PublishRunItem,
+  type PublisherPlugin,
+  type PublishOutputTargetConfig,
 } from "@lvl99dotcom/edaha.md/publishing";
 import type { Logger } from "@lvl99dotcom/edaha.md/generator/types";
 import {
@@ -187,6 +189,15 @@ export interface EditorAppOptions {
   plugins?: readonly EmbedPlugin[] | undefined;
   /** Exclude paths from build copies and publishing. */
   excludeFile?: ExcludeFile | undefined;
+  /** Reject a selected publisher by throwing; resolved options may contain secrets */
+  validatePublisher?:
+    | ((selection: {
+        plugin: PublisherPlugin;
+        config: PublishOutputTargetConfig;
+        output: string;
+        target: string;
+      }) => void | Promise<void>)
+    | undefined;
   /**
    * Optional; the origin preview pages and embed frames are shown from, e.g. "http://localhost:5180": an address of
    * the same server that isn't the editor's own, so they run in an origin (and site) of their own. The API answers
@@ -453,6 +464,7 @@ export const createEditorApp = (
     fetch: fetchFn = (...args) => fetch(...args),
     plugins: givenPlugins = [],
     excludeFile,
+    validatePublisher,
     previewOrigin,
   }: EditorAppOptions,
 ): Hono => {
@@ -724,6 +736,24 @@ export const createEditorApp = (
               });
               return;
             }
+            const validatedConfigs = new Map<
+              PublishOutputTargetConfig,
+              PublishOutputTargetConfig
+            >();
+            if (validatePublisher)
+              for (const { output, target, targetConfig } of targets) {
+                const plugin = publishing.publishers.find((candidate) =>
+                  publisherPluginMatches(candidate, targetConfig.plugin),
+                );
+                if (!plugin) continue;
+                const config = resolvePublisherConfig(
+                  plugin,
+                  targetConfig,
+                  process.env,
+                );
+                await validatePublisher({ plugin, config, output, target });
+                validatedConfigs.set(targetConfig, config);
+              }
 
             const kind = body.kind ?? "build";
             const articles = result.articles.filter((article) => {
@@ -837,11 +867,9 @@ export const createEditorApp = (
                 });
                 continue;
               }
-              const config = resolvePublisherConfig(
-                plugin,
-                targetConfig,
-                process.env,
-              );
+              const config =
+                validatedConfigs.get(targetConfig) ??
+                resolvePublisherConfig(plugin, targetConfig, process.env);
               const runContext: PublishRunContext = {
                 kind,
                 startTime: new Date(),

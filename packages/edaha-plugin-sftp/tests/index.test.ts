@@ -73,6 +73,63 @@ describe("SFTP publisher", () => {
     expect(sftp.publish.item).toBeTypeOf("function");
   });
 
+  it("verifies the configured SHA256 fingerprint on every connection", async () => {
+    const runContext = context();
+    runContext.config.hostKeyFingerprint =
+      "SHA256:CfEOS9w3pHE4KlqjcQFwWyWMmyRvvPoehydyMhTxpzg";
+    await runPublisher(sftp, [item("one"), item("two")], runContext);
+    expect(sftp.hostKeyFingerprintSupported).toBe(true);
+    expect(mock.connect).toHaveBeenCalledTimes(2);
+    for (const [, options] of mock.connect.mock.calls) {
+      expect(options.hostVerifier(Buffer.from("host-key"))).toBe(true);
+      expect(options.hostVerifier(Buffer.from("another-key"))).toBe(false);
+    }
+    expect(runContext.status).toBe("completed");
+  });
+
+  it("aborts publishing when the server key does not match", async () => {
+    mock.connect.mockImplementation((_id, options) => {
+      if (!options.hostVerifier(Buffer.from("untrusted-key")))
+        throw new Error("Host key verification failed");
+    });
+    const runContext = context();
+    runContext.config.hostKeyFingerprint =
+      "SHA256:CfEOS9w3pHE4KlqjcQFwWyWMmyRvvPoehydyMhTxpzg";
+    await runPublisher(sftp, [item("one")], runContext);
+    expect(runContext.status).toBe("errored");
+    expect(runContext.errors[0]?.error.message).toBe(
+      "Host key verification failed",
+    );
+    expect(mock.put).not.toHaveBeenCalled();
+    expect(mock.end).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    "",
+    null,
+    42,
+    "SHA256:bad",
+    "SHA256:CfEOS9w3pHE4KlqjcQFwWyWMmyRvvPoehydyMhTxpzh",
+    "SHA256:CfEOS9w3pHE4KlqjcQFwWyWMmyRvvPoehydyMhTxpzg=",
+  ])(
+    "rejects malformed host fingerprints before connecting: %s",
+    async (value) => {
+      const runContext = context();
+      runContext.config.hostKeyFingerprint = value;
+      await runPublisher(sftp, [item("one")], runContext);
+      expect(runContext.status).toBe("errored");
+      expect(runContext.errors[0]?.error.message).toContain(
+        '"hostKeyFingerprint"',
+      );
+      expect(mock.connect).not.toHaveBeenCalled();
+    },
+  );
+
+  it("preserves unpinned connections when no fingerprint is configured", async () => {
+    await runPublisher(sftp, [item("one")], context());
+    expect(mock.connect.mock.calls[0]?.[1].hostVerifier).toBeUndefined();
+  });
+
   it("uploads five files concurrently on separate connections after creating their shared directory", async () => {
     const gate = deferred();
     mock.put.mockImplementation(() => gate.promise);
