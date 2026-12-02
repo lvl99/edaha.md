@@ -2,6 +2,39 @@
 
 edaha.md follows [semantic versioning](https://semver.org).
 
+## @lvl99dotcom/edaha.md 0.9.1 (2026-12-02)
+
+Exclude selected files from generated asset copies and published output.
+
+### Added
+
+- `buildSite` takes an `excludeFile` predicate for omitting files from asset copies and publishing, and exports its `ExcludeFile` type.
+- Docs: [excluding files](https://edaha.md/docs/10-api/#excluding-files).
+
+### Changed
+
+- Nothing.
+
+### Fixed
+
+- Nothing.
+
+## @lvl99dotcom/edaha-editor 0.9.1 (2026-12-02)
+
+The editor can apply file exclusions to builds and publishing.
+
+### Added
+
+- `startEditor` and `createEditorServer` take `excludeFile` and apply it to editor-triggered builds and publishing.
+
+### Changed
+
+- Nothing.
+
+### Fixed
+
+- Nothing.
+
 ## 0.9.0 (2026-12-01)
 
 Publish websites through FTP, SFTP or GitHub Pages from the CLI or editor.
