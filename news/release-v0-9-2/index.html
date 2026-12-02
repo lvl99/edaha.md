@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Release v0.9.2 | edaha.md</title>
+    <meta name="description" content="edaha.md v0.9.2 adds application-supplied fallback publishers and editor publishing policies. The SFTP plugin can now verify configured SSH host-key fingerprints. Added Applications can supply…" />
+
+
+  <link rel="stylesheet" href="/base.css" />
+  <link rel="stylesheet" href="/site.css" />
+  </head>
+  <body class="news ">
+  <header class="site-header">
+    <h1 class="site-title"><a href="https://edaha.md">edaha.md <span class="leaf-device"></span></a></h1>
+  </header>
+
+  <button type="button" class="theme-switcher">
+    <span class="visually-hidden">Change site theme</span>
+  </button>
+
+
+      <div class="site-content">
+        <main class="site-main">
+  <nav class="site-breadcrumb" aria-label="Breadcrumb">
+    <ul>
+      <li><a href="/">Home</a></li>
+<li><a href="/news/">News</a></li>
+<li><a href="/news/release-v0-9-2/" aria-current="page">Release v0.9.2</a></li>
+    </ul>
+  </nav>
+
+<article>
+  <h1 class="article-title">Release v0.9.2</h1>
+
+  <div class="article-body">
+      <p><strong>edaha.md</strong> v0.9.2 adds application-supplied fallback publishers and editor publishing policies. The SFTP plugin can now verify configured SSH host-key fingerprints.</p>
+<h2 id="added">Added</h2>
+<ul>
+<li>Applications can supply fallback publisher plugins when a site does not have the publisher package installed.</li>
+<li>The editor retains fallback publishers, exposes publishing capabilities, and lets applications reject selected publishers before they run.</li>
+<li>SFTP publishing can verify configured OpenSSH SHA256 host-key fingerprints on every connection.</li>
+<li>The docs cover <a href="/docs/10-api/#fallback-publishers">fallback publishers and editor publishing policies</a> and <a href="/docs/03-configuration/#publish">SFTP host-key verification</a>.</li>
+</ul>
+
+  </div>
+
+</article>
+        </main>
+
+<aside>
+  <dl>
+    <dt>Date</dt>
+    <dd><time datetime="2026-12-03T00:00:00.000Z">3 December 2026</time></dd>
+  </dl>
+</aside>
+      </div>
+
+      <footer class="site-footer">
+  <nav aria-label="Sections">
+    <a href="/">Home</a>
+    <a href="/about">About</a>
+<a href="/news/">News</a><a href="/docs/">Documentation</a>    <a href="mailto:edaha@lvl99.com">Contact</a>
+  </nav>
+
+  <p class="colophon">
+    <a href="/">edaha.md <span class="leaf-device"></span></a>
+    &middot;
+    Created by <a href="https://www.lvl99.com" target="_blank" rel="noopener noreferrer">LVL99</a>
+    &middot;
+    <a href="https://github.com/lvl99/edaha" target="_blank" rel="noopener noreferrer">Fork on Github</a>
+    &middot;
+    <a href="https://checkout.revolut.com/pay/418c2132-acd0-4365-a22a-2df20b385097" target="_blank" rel="noopener noreferrer">Donate</a>
+  </p>
+      </footer>
+
+  <script>
+    // Show the theme chosen with the theme switcher (see /theme-switcher.js) before the page appears
+    try {
+      const theme = localStorage.getItem("edaha-theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch {}
+  </script>
+  <script src="/theme-switcher.js" defer></script>
+  </body>
+</html>

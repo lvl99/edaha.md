@@ -6,7 +6,21 @@
     <description>Static site generator powered by TypeScript and markdown</description>
     <language>en</language>
     <atom:link href="https://edaha.md/news/feed.xml" rel="self" type="application/rss+xml" />
-    <lastBuildDate>Sat, 28 Nov 2026 20:00:00 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 03 Dec 2026 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Release v0.9.2</title>
+      <link>https://edaha.md/news/release-v0-9-2/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-9-2/</guid>
+      <pubDate>Thu, 03 Dec 2026 00:00:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.9.2 adds application-supplied fallback publishers and editor publishing policies. The SFTP plugin can now verify configured SSH host-key fingerprints. Added Applications can supply…&lt;/p&gt;</description>
+    </item>
+    <item>
+      <title>Release v0.9.1</title>
+      <link>https://edaha.md/news/release-v0-9-1/</link>
+      <guid isPermaLink="true">https://edaha.md/news/release-v0-9-1/</guid>
+      <pubDate>Wed, 02 Dec 2026 01:19:00 GMT</pubDate>
+      <description>&lt;p&gt;edaha.md v0.9.1 adds publishing through FTP, SFTP and GitHub Pages from the CLI or editor, as well as letting applications exclude selected files from builds and publishing. Fixed Environment-backed…&lt;/p&gt;</description>
+    </item>
     <item>
       <title>Release v0.8.0</title>
       <link>https://edaha.md/news/release-v0-8-0/</link>

@@ -288,10 +288,12 @@ publish:
       serverUrl: &quot;sftp.example.com&quot;
       port: 22
       username: &quot;deploy&quot;
+      hostKeyFingerprint: &quot;SHA256:REPLACE_WITH_VERIFIED_SERVER_FINGERPRINT&quot;
       password:
         env: &quot;EDAHA_SFTP_PASSWORD&quot;
       path: &quot;/srv/www&quot;
 </code></pre>
+<p>For SFTP, set <code>hostKeyFingerprint</code> to the server’s OpenSSH SHA256 fingerprint, verified through a trusted channel. An administrator can obtain it on the server with <code>ssh-keygen -lf /path/to/ssh_host_ed25519_key.pub -E sha256</code>. The publisher checks every connection and rejects a mismatch. Without a fingerprint it does not authenticate the server, so credentials may be exposed to an impostor.</p>
 <p>GitHub Pages can publish the same build to an explicitly named repository branch:</p>
 <pre><code class="language-yaml">plugins:
   - &quot;@lvl99dotcom/edaha-plugin-github-pages&quot;
@@ -324,6 +326,18 @@ publish:
         token:
           env: &quot;EDAHA_PLUGIN_GITHUB_PAGES_TOKEN&quot;
 </code></pre>
+<p>For an output with one publisher, place its <code>plugin</code> and options directly under the output instead of adding a target:</p>
+<pre><code class="language-yaml">publish:
+  development:
+    plugin: &quot;@lvl99dotcom/edaha-plugin-sftp&quot;
+    name: &quot;Development&quot;
+    serverUrl: &quot;sftp.example.com&quot;
+    username: &quot;deploy&quot;
+    password:
+      env: &quot;EDAHA_SFTP_PASSWORD&quot;
+    path: &quot;/srv/www&quot;
+</code></pre>
+<p>An optional <code>name</code> on any publisher configuration labels that service in the editor’s publishing selector. Without it, the editor uses the output and target keys and, where needed, the plugin package name. The CLI’s <code>--output</code> continues to use the output or <code>output.target</code> keys, not these names.</p>
 <p>Publisher plugins run only in the Node.js CLI or editor backend. The editor browser does not receive or execute publisher code or credential values. Use <code>env</code> references or local private-key paths; editor-native secure secret storage is not implemented yet.</p>
 <p>Publisher options marked <code>$edahaField.sensitive</code> accept only environment variables: use the field’s <code>$edahaField.env</code>, or set the option to an <code>env</code> reference as shown above. Literal values and literal defaults for sensitive options are rejected.</p>
 <h3 id="reservedpaths"><code>reservedPaths</code></h3>

@@ -105,7 +105,7 @@
 </tbody>
 </table>
 <div class="embed embed-toc"><h1 id="contents">Contents</h1>
-<nav aria-label="Table of contents"><ol role="list"><li><span class="toc-marker">1.</span> <a href="#build">Build</a><ol role="list"><li><span class="toc-marker">1.1.</span> <a href="#how-a-build-works">How a build works</a></li><li><span class="toc-marker">1.2.</span> <a href="#buildsite-options">buildSite options</a></li><li><span class="toc-marker">1.3.</span> <a href="#checking-templates">Checking templates</a></li><li><span class="toc-marker">1.4.</span> <a href="#reading-the-config-file">Reading the config file</a></li><li><span class="toc-marker">1.5.</span> <a href="#changing-the-config-file">Changing the config file</a></li><li><span class="toc-marker">1.6.</span> <a href="#themes">Themes</a></li><li><span class="toc-marker">1.7.</span> <a href="#embed-plugins">Embed plugins</a></li><li><span class="toc-marker">1.8.</span> <a href="#the-command-line">The command line</a></li></ol></li><li><span class="toc-marker">2.</span> <a href="#editor">Editor</a><ol role="list"><li><span class="toc-marker">2.1.</span> <a href="#starteditor-options">startEditor options</a></li><li><span class="toc-marker">2.2.</span> <a href="#serving-it-yourself">Serving it yourself</a></li><li><span class="toc-marker">2.3.</span> <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a></li></ol></li></ol></nav></div>
+<nav aria-label="Table of contents"><ol role="list"><li><span class="toc-marker">1.</span> <a href="#build">Build</a><ol role="list"><li><span class="toc-marker">1.1.</span> <a href="#how-a-build-works">How a build works</a></li><li><span class="toc-marker">1.2.</span> <a href="#buildsite-options">buildSite options</a></li><li><span class="toc-marker">1.3.</span> <a href="#excluding-files">Excluding files</a></li><li><span class="toc-marker">1.4.</span> <a href="#checking-templates">Checking templates</a></li><li><span class="toc-marker">1.5.</span> <a href="#reading-the-config-file">Reading the config file</a></li><li><span class="toc-marker">1.6.</span> <a href="#fallback-publishers">Fallback publishers</a></li><li><span class="toc-marker">1.7.</span> <a href="#changing-the-config-file">Changing the config file</a></li><li><span class="toc-marker">1.8.</span> <a href="#themes">Themes</a></li><li><span class="toc-marker">1.9.</span> <a href="#embed-plugins">Embed plugins</a></li><li><span class="toc-marker">1.10.</span> <a href="#the-command-line">The command line</a></li></ol></li><li><span class="toc-marker">2.</span> <a href="#editor">Editor</a><ol role="list"><li><span class="toc-marker">2.1.</span> <a href="#starteditor-options">startEditor options</a></li><li><span class="toc-marker">2.2.</span> <a href="#serving-it-yourself">Serving it yourself</a></li><li><span class="toc-marker">2.3.</span> <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a></li></ol></li></ol></nav></div>
 <h2 id="build">Build</h2>
 <p><code>buildSite</code> builds a site, as <code>edaha build</code> does:</p>
 <div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-1-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { buildSite } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
@@ -217,8 +217,50 @@ layout --&gt; html[&quot;index.html&quot;]</pre></div>
 <td>Build into this folder instead, e.g. a temporary folder to look at the website before publishing. See below.</td>
 <td>The config file’s <a href="/docs/03-configuration/#outputdir"><code>outputDir</code></a></td>
 </tr>
+<tr>
+<td><code>excludeFile</code></td>
+<td>Function</td>
+<td>Return <code>true</code> for an absolute path to omit it from asset copies and publishing. See below.</td>
+<td>None</td>
+</tr>
 </tbody>
 </table>
+<h3 id="excluding-files">Excluding files</h3>
+<p>Applications can provide the same synchronous predicate to <code>buildSite</code>,
+<code>startEditor</code> or <code>createEditorServer</code>. The editor uses it for builds started
+by its publish action:</p>
+<pre><code class="language-ts">import { basename } from &quot;node:path&quot;;
+import { buildSite } from &quot;@lvl99dotcom/edaha.md&quot;;
+import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;
+
+const excludeFile = (path: string) =&gt; basename(path) === &quot;notes.private&quot;;
+await buildSite({ siteDir: &quot;my-site&quot;, excludeFile });
+const editor = await startEditor({ siteDir: &quot;my-site&quot;, excludeFile });
+</code></pre>
+<p>The predicate receives absolute native filesystem paths, including article
+assets, theme and site static files, shared files, and build-output paths.
+It is checked during copying as well as enumeration, and before output files
+are read into publishing items. Recursive copies also pass directory paths;
+returning <code>true</code> for a directory skips its subtree in those copies. For
+enumerated static and shared files, match each file path instead. Omit the
+option to keep the default behavior. Predicate errors stop the build or
+publishing run.</p>
+<p>This is a path filter, not a security boundary: it does not inspect file
+contents or resolve aliases and symlinks, filter generated page content, remove
+untracked files already in a publish directory, or control what publisher
+plugins do independently. Keep sensitive data outside published source trees
+and review existing outputs and publisher behavior.</p>
+<p>When calling <code>buildPublishItems</code> directly, pass the predicate as its fourth
+argument to recheck build-output paths before reading them.</p>
+<p>To fail closed when using packages that may predate this option, check
+<code>BUILD_FILE_EXCLUSION_SUPPORTED === true</code> on <code>@lvl99dotcom/edaha.md</code> and
+<code>EDITOR_PUBLISH_FILE_EXCLUSION_SUPPORTED === true</code> on
+<code>@lvl99dotcom/edaha-editor</code> before using editor publishing. Check the build
+marker before calling <code>buildSite</code> directly. Read the markers from module
+namespace imports so an older package without an export can be detected; an
+absent marker means support is not confirmed. The editor marker also checks
+the core package resolved by the editor; this can differ from the core package
+your application imports. Check both markers.</p>
 <p>With <code>outputDir</code>, the website is built into that folder: any folder apart from the site’s source folders (the articles, templates, static files and shared files folders), and not the site folder or a folder it’s in, as it is emptied first. A relative folder is relative to the current folder. Nothing is copied into <code>publishDir</code>, and shared files hosted elsewhere (<code>files.url</code>) aren’t written, so the site’s own build and its published copy stay as they are:</p>
 <pre><code class="language-js">import { tmpdir } from &quot;node:os&quot;;
 import { join } from &quot;node:path&quot;;
@@ -277,9 +319,68 @@ const preview = await buildSite({
 <span class="line">});</span>
 <span class="line">console.log(`${config.name}: ${Object.keys(config.types).join(&quot;, &quot;)}`);</span></code></pre></div></div></div></div>
 <p>It takes <code>siteDir</code>, <code>configFile</code> and <code>logger</code>, like <code>buildSite</code>. Besides the config file, its folder and its settings, it gives <code>themeDir</code>: the folder of the theme named in the config file’s <code>theme</code>, or <code>undefined</code> for the default theme. The config helpers it uses are exported too: <code>findConfigFile</code> (which file would be used), <code>readConfigFile</code> (its raw settings) and <code>parseConfig</code> (check settings and fill in defaults; give it plugin objects, as it doesn’t load packages).</p>
+<h3 id="fallback-publishers">Fallback publishers</h3>
+<p>An application that embeds edaha.md can supply publisher plugins for sites that
+do not have those packages installed. The site must still name each package in
+its <code>plugins</code> list and configure it in <code>publish</code>:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import {</span>
+<span class="line">  buildSite,</span>
+<span class="line">  loadSiteConfig,</span>
+<span class="line">  updateConfigFile,</span>
+<span class="line">} from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<span class="line">import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
+<span class="line">import publisher from &quot;example-publisher&quot;;</span>
+<span class="line"></span>
+<span class="line">const publisherFallbacks = { &quot;example-publisher&quot;: publisher };</span>
+<span class="line">await loadSiteConfig({ siteDir: &quot;my-site&quot;, publisherFallbacks });</span>
+<span class="line">await updateConfigFile(</span>
+<span class="line">  &quot;my-site/edahaconfig.yml&quot;,</span>
+<span class="line">  { name: &quot;Notes&quot; },</span>
+<span class="line">  { publisherFallbacks },</span>
+<span class="line">);</span>
+<span class="line">await buildSite({ siteDir: &quot;my-site&quot;, publisherFallbacks });</span>
+<span class="line">const editor = await startEditor({ siteDir: &quot;my-site&quot;, publisherFallbacks });</span></code></pre></div></div></div></div>
+<p><code>createEditorServer</code> and <code>checkSite</code> accept the same option. The map is
+<code>PublisherFallbacks</code>: package names to <code>PublisherPlugin</code> objects. Normal Node
+package resolution from the config file’s folder takes precedence; a fallback
+is used only when the named package cannot be resolved. An installed package
+that fails to resolve its entry point, load, initialize or validate is an error,
+not a reason to use the fallback. Missing packages without a matching fallback
+remain errors. Fallbacks do not load embed plugins, themes, or packages imported
+directly by JavaScript configuration. The editor retains the mapping when it
+reloads configuration and builds for publishing; it is not written to the site
+configuration.</p>
+<p>Before using this API with independently installed packages, check
+<code>PUBLISHER_FALLBACKS_SUPPORTED === true</code> on <code>@lvl99dotcom/edaha.md</code> and
+<code>EDITOR_PUBLISHER_FALLBACKS_SUPPORTED === true</code> on <code>@lvl99dotcom/edaha-editor</code>.
+The editor marker also checks its own installed core’s config and build support.</p>
+<p>Applications can enforce a publishing policy with <code>validatePublisher</code> on
+<code>startEditor</code> or <code>createEditorServer</code>. It is called for every selected, loaded
+publisher with <code>{ plugin, config, output, target }</code> after reading the current
+site config and resolving options, before any publisher runs. Throw to reject
+the request. Check <code>EDITOR_PUBLISHER_POLICY_SUPPORTED === true</code> before relying
+on this option. For example, to require a verified SFTP pin:</p>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">const validatePublisher = ({ plugin, config }) =&gt; {</span>
+<span class="line">  if (config.plugin !== &quot;@lvl99dotcom/edaha-plugin-sftp&quot;) return;</span>
+<span class="line">  if (</span>
+<span class="line">    !(&quot;hostKeyFingerprintSupported&quot; in plugin) ||</span>
+<span class="line">    plugin.hostKeyFingerprintSupported !== true ||</span>
+<span class="line">    typeof config.hostKeyFingerprint !== &quot;string&quot; ||</span>
+<span class="line">    !config.hostKeyFingerprint.trim()</span>
+<span class="line">  )</span>
+<span class="line">    throw new Error(&quot;SFTP host-key verification is required&quot;);</span>
+<span class="line">};</span></code></pre></div></div></div></div>
+<p>The supported SFTP publisher validates the fingerprint and verifies each
+connection; an older site-installed publisher lacks the object property and is
+rejected by this policy. The callback receives resolved secrets, so do not log
+or expose its <code>config</code>. Config changes after a publish request reads its
+configuration take effect on the next request. This policy applies only to
+editor publishing, not the CLI or another application’s publishing code. A
+capability property is a declaration by plugin code, not proof that untrusted
+or malicious code actually verifies anything.</p>
 <h3 id="changing-the-config-file">Changing the config file</h3>
 <p><code>updateConfigFile</code> changes a config file’s top-level settings, e.g. from an app’s settings screen. A value sets a setting, and <code>undefined</code> removes it:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-4-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { updateConfigFile } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { updateConfigFile } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const { config } = await updateConfigFile(&quot;my-site/edahaconfig.yml&quot;, {</span>
 <span class="line">  name: &quot;Notes&quot;,</span>
@@ -289,7 +390,7 @@ const preview = await buildSite({
 <p><code>CONFIG_FORM_SCHEMA</code> has the main settings (<code>name</code>, <code>description</code>, <code>siteUrl</code> and <code>theme</code>) as a JSON Schema with <a href="/docs/03-configuration/#metadata"><code>$edahaField</code>s</a>, so an app can show them as a form with <code>&lt;edaha-metadata-field&gt;</code> (see <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a>). <code>configFormProblems(values)</code> says what’s wrong with each field, as the editor’s metadata problems, and <code>configFormChanges(values)</code> turns the form’s values into changes for <code>updateConfigFile</code>: text is trimmed, and an empty optional field removes its setting.</p>
 <h3 id="themes">Themes</h3>
 <p><code>@lvl99dotcom/edaha.md/theme</code> has helpers for <a href="/docs/05-templating/#using-another-theme">themes</a>, e.g. for tools that manage them:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-5-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { readThemeInfo, resolveTheme, THEME_DIR } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { readThemeInfo, resolveTheme, THEME_DIR } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const themeDir = await resolveTheme(&quot;../themes/my-theme&quot;, &quot;my-site&quot;);</span>
 <span class="line">const { name, version, authors, isPackage } = await readThemeInfo(themeDir);</span></code></pre></div></div></div></div>
@@ -335,7 +436,7 @@ const preview = await buildSite({
 <p>The embed API (<code>EmbedPlugin</code>, <code>EmbedResolver</code>, <code>EMBED_PAGE_PARTS</code>, <code>embedBlock</code>, <code>splitEmbed</code>, <code>cachedFetch</code>, <code>isEmbedPlugin</code>, <code>loadPlugins</code> and <code>validationErrors</code>) is exported too. <code>EmbedResolver</code> renders embeds page by page: <code>replaceBlocks</code> puts placeholders for a page’s blocks in its Markdown, and <code>renderPage</code> renders them in the page’s HTML, with the HTML its embeds need in place of <code>EMBED_PAGE_PARTS</code> (the template data for <code>{% embedHead %}</code> and <code>{% embedFoot %}</code>). Give <code>renderPage</code> the page’s output extension (its fourth argument, <code>html</code> by default), so embeds in a JSON file are written as JSON text. The fields’ <code>defaultValue</code>, <code>showWhen</code> and <code>hideWhen</code> are applied by <code>resolveFields</code>, from <code>@lvl99dotcom/edaha.md/generator/fields</code>. See <a href="/docs/07-embeds/#creating-your-own">Embeds</a> for how to write a plugin.</p>
 <h3 id="the-command-line">The command line</h3>
 <p><code>runCli</code> runs the <code>edaha</code> command with its arguments, and resolves with its exit code. It takes the folder, environment and output to use, so it can run inside another tool:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-6-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { runCli } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-8-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { runCli } from &quot;@lvl99dotcom/edaha.md&quot;;</span>
 <span class="line"></span>
 <span class="line">const code = await runCli([&quot;build&quot;, &quot;--dir&quot;, &quot;my-site&quot;], {</span>
 <span class="line">  cwd: process.cwd(),</span>
@@ -345,7 +446,7 @@ const preview = await buildSite({
 <span class="line">});</span></code></pre></div></div></div></div>
 <h2 id="editor">Editor</h2>
 <p><code>startEditor</code>, from the editor package, starts the <a href="/docs/09-wysiwyg-editor/">article editor</a> on this computer, as <code>edaha editor</code> does:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-7-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-9-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { startEditor } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
 <span class="line"></span>
 <span class="line">const editor = await startEditor({ siteDir: &quot;my-site&quot;, port: 5180 });</span>
 <span class="line">console.log(`Open ${editor.url}`);</span>
@@ -435,7 +536,7 @@ const preview = await buildSite({
 <p><code>startEditor</code> resolves with the editor’s <code>url</code>, a <code>fetch</code> function that answers a <code>Request</code> without the network (see <a href="#showing-the-editor-in-your-own-app">Showing the editor in your own app</a>) and a <code>close</code> function, once it is listening. It rejects if the config file can’t be read, or the port is in use.</p>
 <h3 id="serving-it-yourself">Serving it yourself</h3>
 <p><code>createEditorServer</code> gives the editor as a <a href="https://hono.dev">Hono</a> app instead, without listening, e.g. to serve it with your own server or test it:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-8-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { createEditorServer } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-10-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import { createEditorServer } from &quot;@lvl99dotcom/edaha-editor&quot;;</span>
 <span class="line"></span>
 <span class="line">const app = await createEditorServer({ siteDir: &quot;my-site&quot; });</span>
 <span class="line">const response = await app.request(&quot;/api/articles&quot;);</span>
@@ -443,7 +544,7 @@ const preview = await buildSite({
 <p>Its API only accepts changes from the editor page’s own address (<code>http://127.0.0.1:&lt;port&gt;</code>), so serve it there.</p>
 <h3 id="showing-the-editor-in-your-own-app">Showing the editor in your own app</h3>
 <p><code>@lvl99dotcom/edaha-editor/client</code> gives the editor’s page as a web component, <code>&lt;edaha-editor&gt;</code>, for an app’s own page (e.g. a desktop app). It’s defined when imported. It needs an editor server for the site (see <code>startEditor</code>), which it reaches with an <code>EditorApi</code>:</p>
-<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-9-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import &quot;@lvl99dotcom/edaha-editor/client/style.css&quot;;</span>
+<div class="embed embed-codehighlight"><div class="codehighlight codehighlight-line-numbers" data-syntax-highlight data-copy-button><div class="codehighlight-block" id="codehighlight-11-1" data-language="ts"><div class="codehighlight-code"><pre tabindex="0"><code class="language-ts"><span class="line">import &quot;@lvl99dotcom/edaha-editor/client/style.css&quot;;</span>
 <span class="line">import { EdahaEditor, EditorApi } from &quot;@lvl99dotcom/edaha-editor/client&quot;;</span>
 <span class="line"></span>
 <span class="line">const editor = document.createElement(&quot;edaha-editor&quot;) as EdahaEditor;</span>

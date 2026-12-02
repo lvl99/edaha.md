@@ -113,7 +113,7 @@ edaha publish --article &quot;page/home&quot;
 edaha publish --output production
 edaha publish --output &quot;production.sftp&quot;
 </code></pre>
-<p>Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. SFTP is the recommended secure transport.</p>
+<p>Publisher plugins run in the Node.js process. FTP sends credentials and content without encryption and should only be used on a trusted network. For SFTP, configure a verified <code>hostKeyFingerprint</code> as described in <a href="/docs/03-configuration/#publish">Configuration</a>; without it, the server is not authenticated.</p>
 <p>FTP and SFTP publishers upload up to five files at a time by default, using separate connections. Set <code>concurrentUploads</code> on a target to change the maximum number of connections. It must be a positive integer; use <code>1</code> for sequential uploads. The server must allow the configured number of connections.</p>
 <p>Publisher plugins can opt into parallel build and save items with <code>publish.concurrency</code>, either as a number or a function of the run context. The <code>beforeAll</code> hook receives the worker count as its third argument, and the item hook receives a zero-based worker index, which can identify resources reserved for that worker. Other publishers and delete runs remain sequential; cleanup waits for active items to finish.</p>
 <p>Publishers that stage files until their final hook can set <code>publish.deferItemCompletion</code> to report successful items in the editor only after that hook succeeds.</p>
