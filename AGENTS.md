@@ -135,6 +135,8 @@ Don't bump the version in collaboration project branches or PRs. The version is 
 
 For each version release, collate and summarise relevant actions undertaken since last release under the new version's heading with three sub-headings (Fixed, Added, Changed) and put them in [CHANGELOG.md] which will be committed to the project before each release. A major or minor release's heading is its version, e.g. `## 0.3.0 (2026-12-01)`; a patch release's heading names its packages, e.g. `## @lvl99dotcom/edaha-plugin-bandcamp 0.2.1 (2026-12-01)`.
 
+For each major.minor release, create a news article at `site/content/news/release-v<version-kebab-case>/article.md` (e.g. `site/content/news/release-v0-3-0/article.md`). For any patch releases, update the existing news article for the same major.minor version release instead of creating another; if there are multiple articles, consolidate into a single major.minor article and update the slug according to the full version number (e.g. `release-v0-9-2` for 0.9.2). Write each changelog item as one short sentence per Added, Fixed, Changed sections, and end each patch addition with its version, e.g. `(v0.9.2)`. Refer to previous release news articles for content and style.
+
 ## Development, testing, release workflow
 
 Human will create collaboration project brief and prompt agent to review, or can prompt tasks directly in conversation.
@@ -149,14 +151,13 @@ PRs will be submitted, reviewed, and hopefully merged into `main`. PR and commit
 
 Releases will be made via `pnpm` (ensure human has logged in first: `pnpm login` -- don't use `npm`), and only from the `main` branch, when human signals to prepare a release:
 
-1. Update [CHANGELOG.md] for the new version and commit it to `main`.
-2. For a major or minor release, create a news article at `site/content/news/release-v<version-kebab-case>/article.md` (e.g. `site/content/news/release-v0-3-0/article.md`). For a patch release, update the existing news article for the same major.minor version instead of creating another; if there are multiple articles, update the consolidated article (e.g. `release-v0-9-2` for 0.9.x). Write each changelog item as one short sentence, and end each patch addition with its version, e.g. `(v0.9.1)`. Refer to previous release news articles for content and style.
-3. Bump the versions without committing:
+1. Update [CHANGELOG.md] for the new version, as well as create/update version release article in [site/content/news/] according to [#versioning].
+2. Bump the versions without committing:
    - Major or minor release, every package: `pnpm -r --filter "./packages/*" version <minor|major>`.
    - Patch release, only the changed packages: `pnpm -r --filter <package name> --filter <package name> version patch`.
-4. Commit the bump as "edaha.md <version>" for a major or minor release, or "<package name> <version>, ..." for a patch release.
-5. Tag each released package with an annotated tag `<package name>@<version>`, e.g. `git tag -a @lvl99dotcom/edaha.md@0.3.0 -m "@lvl99dotcom/edaha.md 0.3.0"`, so the tagged release includes its changelog.
-6. Push the commit and the tags: `git push --follow-tags`.
-7. Publish to NPM: `pnpm -r publish`. It builds each package (core first) and publishes the packages whose version isn't on NPM yet, turning their `workspace:^` dependencies into `^<version>`. Please note that this will require human intervention to complete. You need to trigger the command in an interactive terminal and then get the human to follow the rest of the process to complete. Don't bother verifying that the new version is updated in npm as it will take at least 5 minutes for the release to be verified by npm before it will be available.
+3. Commit the bump as "edaha.md <version>" for a major or minor release, or "<package name> <version>, ..." for a patch release.
+4. Tag each released package with an annotated tag `<package name>@<version>`, e.g. `git tag -a @lvl99dotcom/edaha.md@0.3.0 -m "@lvl99dotcom/edaha.md 0.3.0"`, so the tagged release includes its changelog and version release news article.
+5. Push the commit and the tags: `git push --follow-tags`.
+6. Publish to NPM: `pnpm -r publish`. It builds each package (core first) and publishes the packages whose version isn't on NPM yet, turning their `workspace:^` dependencies into `^<version>`. Please note that this will require human intervention to complete. You need to trigger the command in an interactive terminal and then get the human to follow the rest of the process to complete. Don't bother verifying that the new version is updated in npm as it will take at least 5 minutes for the release to be verified by npm before it will be available.
 
 Code will be provided only as ESM with TypeScript definitions in released NPM package. Ensure that [site] is not included in the NPM packages.
